@@ -200,3 +200,85 @@ def test_get_client_is_created_once_under_concurrency(monkeypatch):
 def test_read_network_calls_runtime(fake_client):
     fake_client.results = {"ptb.readNetwork": {"ok": True, "value": {"devices": [], "links": []}}}
     assert pt_read_network() == {"devices": [], "links": []}
+
+
+# ---- lab tools ----
+from pathlib import Path
+
+from ptbridge.catalog import clear_catalog
+from ptbridge.server import pt_lab_build, pt_lab_cancel, pt_lab_status, pt_lab_validate, pt_remove
+
+LABS = Path(__file__).parent.parent / "examples" / "labs"
+CATALOG = {"ok": True, "value": {
+    "devices": [{"model": "2911", "type": 0}, {"model": "2960-24TT", "type": 1}, {"model": "PC-PT", "type": 8}],
+    "modules": [{"model": "HWIC-2T", "type": 2}]}}
+
+
+def items_ok(n=1):
+    return {"ok": True, "value": [{"item": f"i{k}", "ok": True} for k in range(n)]}
+
+
+@pytest.fixture
+def lab_client(fake_client):
+    clear_catalog()
+    fake_client.results = {"ptb.catalog": CATALOG, "getDeviceCount": {"ok": True, "value": 0},
+                           "ptb.add": items_ok(), "ptb.configure": items_ok()}
+    yield fake_client
+    clear_catalog()
+
+
+def test_validate_ok_lists_steps(lab_client):
+    r = pt_lab_validate(str(LABS / "ospf-two-routers.lab.yaml"))
+    assert r["ok"] is True and [s["name"] for s in r["steps"]] == ["devices", "modules", "links", "ios", "hosts"]
+
+
+def test_validate_reports_spec_errors(lab_client):
+    r = pt_lab_validate("lab: t\ndevices:\n  - {name: R1, model: '2960'}\n")
+    assert r["ok"] is False and any("2960-24TT" in e for e in r["errors"])
+
+
+def test_validate_without_pt_skips_models(fake_client, monkeypatch):
+    clear_catalog()
+    monkeypatch.setattr(server, "CONNECT_GRACE_S", 0.1)
+    fake_client.connected = False
+    r = pt_lab_validate(str(LABS / "ospf-two-routers.lab.yaml"))
+    assert r["ok"] is True and "not checked" in r["note"] and fake_client.codes == []
+
+
+def test_build_runs_steps_and_reports(lab_client):
+    rep = pt_lab_build(str(LABS / "vlan-router-on-a-stick.lab.yaml"))
+    assert rep["state"] == "done" and [s["name"] for s in rep["steps"]] == ["devices", "links", "ios", "hosts"]
+    assert any(c.startswith("return ptb.addDevices(") for c in lab_client.codes)
+
+
+def test_build_new_refuses_non_empty_canvas(lab_client):
+    lab_client.results["getDeviceCount"] = {"ok": True, "value": 5}
+    rep = pt_lab_build(str(LABS / "vlan-router-on-a-stick.lab.yaml"))
+    assert rep["state"] == "refused" and not any("ptb.addDevices" in c for c in lab_client.codes)
+
+
+def test_build_spec_error_is_tool_error(lab_client):
+    with pytest.raises(ToolError, match="duplicate device name"):
+        pt_lab_build("lab: t\ndevices:\n  - {name: R1, model: '2911'}\n  - {name: R1, model: '2911'}\n")
+
+
+def test_build_apply_skips_existing(lab_client):
+    lab_client.results["ptb.readNetwork"] = {"ok": True, "value": {
+        "devices": [{"name": "R1"}, {"name": "S1"}], "links": [{"a": "R1:GigabitEthernet0/0", "b": "S1:GigabitEthernet0/1"}]}}
+    text = Path(LABS / "vlan-router-on-a-stick.lab.yaml").read_text().replace("mode: new", "mode: apply")
+    rep = pt_lab_build(text)
+    adds = [c for c in lab_client.codes if c.startswith("return ptb.addDevices(")][0]
+    assert '"R1"' not in adds and '"PC1"' in adds and rep["state"] == "done"
+
+
+def test_status_and_cancel_unknown(lab_client):
+    assert pt_lab_status("nope")["state"] == "unknown"
+    assert pt_lab_cancel("nope")["state"] == "unknown"
+
+
+def test_remove_device_and_link(lab_client):
+    lab_client.results["ptb.removeDevice"] = {"ok": True, "value": {"ok": True}}
+    lab_client.results["ptb.removeLink"] = {"ok": True, "value": {"ok": False, "error": "no port 'x' on R1"}}
+    assert pt_remove("R1") == {"ok": True}
+    with pytest.raises(ToolError, match="no port"):
+        pt_remove("R1", port="x")

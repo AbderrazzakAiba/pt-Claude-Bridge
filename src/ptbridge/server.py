@@ -1,4 +1,5 @@
 """MCP server: tools that let Claude inspect and drive Packet Tracer 9."""
+import json
 import os
 import re
 import threading
@@ -24,7 +25,7 @@ NOT_CONNECTED_HINT = (
     "and make sure the window shows 'Connected'."
 )
 
-CONNECT_GRACE_S = 4.0  # PT's webview retries every second; first poll seen after ~1.6 s
+CONNECT_GRACE_S = 10.0  # PT retries every second; first poll seen after 1.6 s, once after >4 s
 
 _client = None
 _client_lock = threading.Lock()
@@ -142,3 +143,121 @@ def pt_read_network() -> dict:
 
 def main() -> None:
     mcp.run()
+
+
+# ---- lab tools (phase 2) ----
+from ptbridge.builds import BuildRunner  # noqa: E402
+from ptbridge.catalog import Catalog, get_catalog  # noqa: E402
+from ptbridge.planner import STEP_FUNCS, Existing, plan_build  # noqa: E402
+from ptbridge.spec import Lab, SpecError, load_spec  # noqa: E402
+
+BUILD_WAIT_S = 50.0
+_runner: BuildRunner | None = None
+_runner_lock = threading.Lock()
+
+
+def _get_runner() -> BuildRunner:
+    global _runner
+    with _runner_lock:
+        if _runner is None:
+            _runner = BuildRunner(_raw_run)
+        return _runner
+
+
+def _connected() -> bool:
+    client = _get_client()
+    deadline = time.monotonic() + CONNECT_GRACE_S
+    while not client.status().get("connected"):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+    return True
+
+
+def _catalog() -> Catalog:
+    _ensure_runtime()
+    try:
+        return get_catalog(_raw_run)
+    except RuntimeError as e:
+        raise ToolError(str(e)) from e
+
+
+def _counts(lab: Lab) -> list[dict]:
+    counts = {"devices": len(lab.devices), "modules": sum(len(d.modules) for d in lab.devices),
+              "links": len(lab.links), "ios": len(lab.ios), "hosts": len(lab.hosts)}
+    return [{"name": n, "count": counts[n]} for n in STEP_FUNCS if counts[n]]
+
+
+@mcp.tool()
+def pt_lab_validate(spec: str) -> dict:
+    """Check a lab.yaml (file path or YAML text) without changing PT.
+
+    Returns {ok, errors} or {ok, steps:[{name,count}]}. Device/module models are checked
+    against PT's own catalog when PT is connected.
+    """
+    try:
+        lab = load_spec(spec)
+    except SpecError as e:
+        return {"ok": False, "errors": e.messages}
+    if not _connected():
+        return {"ok": True, "steps": _counts(lab),
+                "note": "device models not checked: Packet Tracer is not connected"}
+    try:
+        steps = plan_build(lab, _catalog())
+    except SpecError as e:
+        return {"ok": False, "errors": e.messages}
+    return {"ok": True, "steps": [{"name": s.name, "count": len(s.items)} for s in steps]}
+
+
+@mcp.tool()
+def pt_lab_build(spec: str) -> dict:
+    """Build a lab.yaml (file path or YAML text) in the open PT workspace.
+
+    mode new (default) needs an empty canvas; mode apply adds what is missing and re-sends
+    IOS/hosts. Waits up to 50 s; if still running, returns state 'running' and a build_id
+    for pt_lab_status. Failed steps are never retried automatically.
+    """
+    try:
+        lab = load_spec(spec)
+    except SpecError as e:
+        raise ToolError("lab spec errors:\n" + "\n".join(e.messages)) from e
+    catalog = _catalog()
+    existing = None
+    if lab.mode == "apply":
+        net = _run("return ptb.readNetwork();", 60)
+        existing = Existing(
+            devices={d["name"] for d in net["devices"]},
+            links={frozenset({lk["a"], lk["b"]}) for lk in net["links"] if lk.get("a") and lk.get("b")},
+        )
+    try:
+        steps = plan_build(lab, catalog, existing)
+    except SpecError as e:
+        raise ToolError("lab spec errors:\n" + "\n".join(e.messages)) from e
+    device_count = _run("return ipc.network().getDeviceCount();", 10)
+    runner = _get_runner()
+    build_id = runner.start(lab.lab, steps, mode=lab.mode, device_count=device_count)
+    return runner.wait(build_id, BUILD_WAIT_S)
+
+
+@mcp.tool()
+def pt_lab_status(build_id: str) -> dict:
+    """Progress/report of a build started by pt_lab_build."""
+    return _get_runner().status(build_id)
+
+
+@mcp.tool()
+def pt_lab_cancel(build_id: str) -> dict:
+    """Stop a running build before its next step (the current step finishes)."""
+    return _get_runner().cancel(build_id)
+
+
+@mcp.tool()
+def pt_remove(device: str, port: str | None = None) -> dict:
+    """Remove a device, or (with port) the cable plugged into device:port."""
+    _ensure_runtime()
+    args = json.dumps([device, port]) if port else json.dumps([device])
+    fn = "removeLink" if port else "removeDevice"
+    result = _run(f"return ptb.{fn}.apply(null, {args});")
+    if not result.get("ok"):
+        raise ToolError(result.get("error", "remove failed"))
+    return {"ok": True}
