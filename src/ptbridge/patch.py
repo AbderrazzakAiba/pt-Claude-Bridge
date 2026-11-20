@@ -113,6 +113,37 @@ def _add_custom_io(xml: str, a_ref: str, a_port: str, b_ref: str, b_port: str) -
     return xml[:i] + link + xml[i:], True
 
 
+def _cloud_connection(block: str, a: str, b: str) -> tuple[str, bool]:
+    """Cloud-PT: link a Coaxial (Cable) or Modem (DSL) port to an Ethernet port."""
+    side = {p: p.startswith(("Coaxial", "Modem")) for p in (a, b)}
+    if side[a] == side[b]:
+        raise PatchError(f"cloud connection {a} - {b}: one side must be a Coaxial or Modem port "
+                         "(Cloud-PT links Cable/DSL to Ethernet, not Ethernet to Ethernet)")
+    wan, eth = (a, b) if side[a] else (b, a)
+    dsl = "true" if wan.startswith("Modem") else "false"
+    if f"<PORT1>{wan}</PORT1>" in block and f"<PORT2>{eth}</PORT2>" in block:
+        return block, False
+    conn = (f"<CONNECTION>
+        <PORT1>{wan}</PORT1>
+        <PORT2>{eth}</PORT2>
+       </CONNECTION>
+      ")
+    ctype = (f"<CONNECTION_TYPE>
+        <PORT>{eth}</PORT>
+        <DSL>{dsl}</DSL>
+       </CONNECTION_TYPE>
+      ")
+    for tag, entry in (("MODEM_CONNECTIONS", conn), ("MODEM_CONNECTION_TYPES", ctype)):
+        if f"<{tag}/>" in block:
+            block = block.replace(f"<{tag}/>", f"<{tag}>
+       {entry}</{tag}>", 1)
+        elif f"</{tag}>" in block:
+            block = block.replace(f"</{tag}>", f"{entry}</{tag}>", 1)
+        else:
+            raise PatchError(f"<{tag}> not found (not a Cloud-PT?)")
+    return block, True
+
+
 def _host_address(lab: Lab, name: str, macs: dict[str, str]) -> str | None:
     host = lab.hosts.get(name)
     if host and host.ipv6:
@@ -165,6 +196,11 @@ def apply_patches(xml: str, lab: Lab, macs: dict[str, str]) -> tuple[str, list[s
         if added:
             changes.append(f"custom I/O {a}:{ap} - {b}:{bp}")
 
-    if lab.clouds:
-        raise PatchError("clouds: connection format not confirmed yet (see docs/pt9-api-notes.md)")
+    for name, cloud in lab.clouds.items():
+        for a, b in cloud.connections:
+            s, e = find_device(xml, name)
+            new_block, added = _cloud_connection(xml[s:e], a, b)
+            xml = xml[:s] + new_block + xml[e:]
+            if added:
+                changes.append(f"{name}: cloud connection {a} - {b}")
     return xml, changes

@@ -108,3 +108,36 @@ def test_registration_needs_server_address():
     lab = load_spec(LAB.replace('  SRV: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}\n', ""))
     with pytest.raises(PatchError, match="address"):
         apply_patches(XML, lab, MACS)
+
+
+CLOUD = ("     <MODEM_CONNECTION_TYPES/>\n     <MODEM_CONNECTIONS/>\n     <PHONE_CONNECTIONS/>\n     <CONNECTIONS/>\n")
+
+
+def cloud_xml():
+    return ("<PACKETTRACER5>\n <NETWORK>\n  <DEVICES>\n" + device("ISP", 444, CLOUD)
+            + "  </DEVICES>\n  <LINKS/>\n </NETWORK>\n</PACKETTRACER5>\n")
+
+
+CLOUD_LAB = "lab: t\ndevices:\n  - {name: ISP, model: Cloud-PT}\nclouds:\n  ISP: {connections: [[Coaxial7, GigabitEthernet8], [Modem4, GigabitEthernet9]]}\n"
+
+
+def test_cloud_cable_and_dsl_connections():
+    xml, changes = apply_patches(cloud_xml(), load_spec(CLOUD_LAB), {})
+    isp = block(xml, "ISP")
+    assert "<PORT1>Coaxial7</PORT1>" in isp and "<PORT2>GigabitEthernet8</PORT2>" in isp
+    assert "<PORT>GigabitEthernet8</PORT>\n        <DSL>false</DSL>" in isp
+    assert "<PORT1>Modem4</PORT1>" in isp and "<PORT>GigabitEthernet9</PORT>\n        <DSL>true</DSL>" in isp
+    assert len(changes) == 2
+
+
+def test_cloud_patch_is_stable_and_order_free():
+    lab = load_spec(CLOUD_LAB.replace("[Coaxial7, GigabitEthernet8]", "[GigabitEthernet8, Coaxial7]"))
+    once = apply_patches(cloud_xml(), lab, {})[0]
+    twice = apply_patches(once, lab, {})[0]
+    assert twice.count("<PORT1>Coaxial7</PORT1>") == 1 and twice.count("<CONNECTION_TYPE>") == 2
+
+
+def test_cloud_pair_needs_one_modem_side():
+    lab = load_spec(CLOUD_LAB.replace("[Coaxial7, GigabitEthernet8]", "[GigabitEthernet8, GigabitEthernet9]"))
+    with pytest.raises(PatchError, match="Coaxial or Modem"):
+        apply_patches(cloud_xml(), lab, {})
