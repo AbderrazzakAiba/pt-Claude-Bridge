@@ -355,3 +355,14 @@ def test_read_macs_hosts_and_gateway_ports(fake_client):
     macs, port_macs = server._read_macs({"PC"}, {"R1:GigabitEthernet0/0", "R1:GigabitEthernet0/9"})
     assert macs == {"PC": "0060.4709.3106"}
     assert port_macs == {"R1:GigabitEthernet0/0": "000A.F389.D001"}
+
+
+def test_read_macs_prefers_the_wired_port(fake_client):
+    # live PT 9: a Webcam's Wireless0 reports a link too; the cabled GigabitEthernet3 is its data port
+    net = {"devices": [{"name": "CAM", "ports": [
+        {"name": "Wireless0", "mac": "0040.0B10.B718", "linked": True},
+        {"name": "GigabitEthernet3", "mac": "0002.1674.4814", "linked": True},
+        {"name": "Bluetooth", "mac": "00E0.8FAE.559B", "linked": False}]}]}
+    fake_client.results["ptb.readNetwork()"] = {"ok": True, "value": net}
+    macs, _ = server._read_macs({"CAM"}, set())
+    assert macs == {"CAM": "0002.1674.4814"}

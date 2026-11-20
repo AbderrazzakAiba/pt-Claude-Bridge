@@ -308,7 +308,8 @@ def _read_macs(names: set[str], ports: set[str]) -> tuple[dict[str, str], dict[s
         if d["name"] not in names:
             continue
         data = [p for p in d.get("ports", []) if p.get("mac") and not p["name"].startswith(_SKIP_PORTS)]
-        data.sort(key=lambda p: not p.get("linked"))
+        # cabled ports first (a Webcam's Wireless0 reports a link too), then linked ones
+        data.sort(key=lambda p: (not p.get("linked"), p["name"].startswith("Wireless")))
         if data:
             macs[d["name"]] = data[0]["mac"]
     return macs, port_macs
