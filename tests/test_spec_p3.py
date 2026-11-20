@@ -30,11 +30,8 @@ links:
 hosts:
   SRV: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
   PC: {ipv6: {prefix: "2001:db8:f1::/64", address: "2001:db8:f1::10", gateway: "fe80::1"}}
-wireless:
-  access_points: {AP: {ssid: LAB, security: wpa2-psk, key: labpass123}}
-  clients: {LED: {ssid: LAB, security: wpa2-psk, key: labpass123}}
 servers:
-  SRV: {iot: {user: admin, password: admin}, dns: [{name: www.lab.local, ip: 10.0.0.5}], http: true}
+  SRV: {iot: {user: admin, password: admin}}
 iot:
   MCU: {server: SRV, user: admin, password: admin}
 clouds:
@@ -63,9 +60,9 @@ def test_key_required_unless_open():
     assert "key" in errors(BASE + "wireless:\n  clients: {LED: {ssid: L, security: wpa-psk}}\n")
 
 
-def test_client_ssid_not_declared_is_warning():
-    lab = load_spec(BASE + "wireless:\n  clients: {LED: {ssid: OTHER}}\n")
-    assert any("OTHER" in w for w in lab.warnings())
+def test_wireless_refused_until_built():
+    # wireless is parsed (key rules above) but not built yet: refused instead of silently skipped
+    assert "not supported yet" in errors(BASE + "wireless:\n  clients: {LED: {ssid: OTHER}}\n")
 
 
 def test_program_needs_main_for_language():
@@ -108,3 +105,23 @@ def test_ipv6_gateway_can_name_a_router_port():
 def test_ipv6_gateway_port_rules():
     assert "gateway" in errors(BASE + 'hosts:\n  PC: {ipv6: {prefix: "2001:db8::/64", gateway: "nonsense"}}\n')
     assert "R9" in errors(BASE + 'hosts:\n  PC: {ipv6: {prefix: "2001:db8::/64", gateway: "R9:GigabitEthernet0/0"}}\n')
+
+
+def test_program_file_must_stay_inside_the_lab_folder(tmp_path):
+    (tmp_path / "secret.txt").write_text("key", encoding="utf-8")
+    lab_dir = tmp_path / "lab"; lab_dir.mkdir()
+    (lab_dir / "bad.bin").write_bytes(b"\xff\xfe\x00bad")
+    lab_file = lab_dir / "lab.yaml"
+    lab_file.write_text(BASE + "programs:\n  MCU: {project: P, files: {main.py: {file: ../secret.txt}}}\n", encoding="utf-8")
+    assert "outside" in errors(str(lab_file))
+    lab_file.write_text(BASE + "programs:\n  MCU: {project: P, files: {main.py: {file: bad.bin}}}\n", encoding="utf-8")
+    assert "bad.bin" in errors(str(lab_file))
+
+
+def test_program_file_reference_needs_a_lab_file():
+    assert "lab file" in errors(BASE + "programs:\n  MCU: {project: P, files: {main.py: {file: x.py}}}\n")
+
+
+def test_dns_http_refused_until_built():
+    msg = errors(BASE + "servers:\n  SRV: {dns: [{name: a.lab, ip: 10.0.0.5}], http: true}\n")
+    assert "servers.SRV.dns" in msg and "servers.SRV.http" in msg and "not supported yet" in msg

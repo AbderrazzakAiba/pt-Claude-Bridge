@@ -4,6 +4,7 @@ Text-level surgical edits (no XML re-serialisation): PT files contain CDATA and 
 an XML library would rewrite. Every patch is idempotent, so patching twice changes nothing.
 """
 import re
+from xml.sax.saxutils import escape
 from ipaddress import IPv6Address
 
 from ptbridge.ipv6 import eui64_address, eui64_interface_id
@@ -46,7 +47,8 @@ def _sub_tag(text: str, tag: str, value: str) -> str:
     pattern = re.compile(rf"<{tag}>[^<]*</{tag}>|<{tag}/>")
     if not pattern.search(text):
         raise PatchError(f"<{tag}> not found")
-    return pattern.sub(f"<{tag}>{value}</{tag}>", text, count=1)
+    new = f"<{tag}>{escape(value)}</{tag}>"
+    return pattern.sub(lambda _m: new, text, count=1)
 
 
 def _upper(addr: str) -> str:
@@ -64,7 +66,8 @@ def _host_ipv6(block: str, mac: str, address: str, gateway: str) -> str:
     port = _sub_tag(port, "IPV6_PORT_GATEWAY", _upper(gateway))
     entry = (f"<IPV6_ADDRESSES>\n        <IPV6_ADDRESS>\n         <ADDRESS>{_upper(address)}</ADDRESS>\n"
              f"         <PREFIX>64</PREFIX>\n         <TYPE>0</TYPE>\n        </IPV6_ADDRESS>\n       </IPV6_ADDRESSES>")
-    port, n = re.subn(r"<IPV6_ADDRESSES>.*?</IPV6_ADDRESSES>|<IPV6_ADDRESSES/>", entry, port, count=1, flags=re.S)
+    port, n = re.subn(r"<IPV6_ADDRESSES>.*?</IPV6_ADDRESSES>|<IPV6_ADDRESSES/>", lambda _m: entry, port,
+                      count=1, flags=re.S)
     if not n:
         raise PatchError("<IPV6_ADDRESSES> not found")
     return block[:ps] + port + block[pe:]
@@ -76,6 +79,7 @@ def _iot_service(block: str, user: str, password: str) -> str:
     if not m:
         raise PatchError("<IOE_USER_MANAGER> not found (not a server?)")
     manager = m.group(0)
+    user, password = escape(user), escape(password)
     if f"<NAME>{user}</NAME>" in manager:
         return block
     new_user = (f"<USER>\n        <NAME>{user}</NAME>\n        <PASSWORD>{password}</PASSWORD>\n"
@@ -88,9 +92,10 @@ def _iot_service(block: str, user: str, password: str) -> str:
 
 
 def _iot_client(block: str, address: str, user: str, password: str) -> str:
+    address, user, password = escape(address), escape(user), escape(password)
     new = (f"<IOE_CLIENT>\n      <CLIENT_MODE>REMOTE_SERVER</CLIENT_MODE>\n      <SERVER_ADDRESS>{address}</SERVER_ADDRESS>\n"
            f"      <USERNAME>{user}</USERNAME>\n      <PASSWORD>{password}</PASSWORD>\n     </IOE_CLIENT>")
-    block2, n = re.subn(r"<IOE_CLIENT>.*?</IOE_CLIENT>", new, block, count=1, flags=re.S)
+    block2, n = re.subn(r"<IOE_CLIENT>.*?</IOE_CLIENT>", lambda _m: new, block, count=1, flags=re.S)
     if not n:
         raise PatchError("<IOE_CLIENT> not found (device cannot register on an IoT server)")
     return block2

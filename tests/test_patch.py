@@ -142,3 +142,10 @@ def test_gateway_router_port_becomes_its_eui64_link_local():
     assert "<IPV6_PORT_GATEWAY>FE80::20A:F3FF:FE89:D001</IPV6_PORT_GATEWAY>" in block(xml, "SRV")
     with pytest.raises(PatchError, match="R1:GigabitEthernet0/0"):
         apply_patches(XML, lab, MACS, {})
+
+
+def test_xml_special_and_backslash_values_are_escaped():
+    lab = load_spec(LAB.replace("password: s3cret}", r"password: 'a&b<c\1\n'}"))
+    xml, _ = apply_patches(XML, lab, MACS)
+    assert r"<PASSWORD>a&amp;b&lt;c\1\n</PASSWORD>" in block(xml, "SRV")
+    assert r"<PASSWORD>a&amp;b&lt;c\1\n</PASSWORD>" in block(xml, "MCU")

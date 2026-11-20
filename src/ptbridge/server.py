@@ -189,6 +189,16 @@ def _counts(lab: Lab) -> list[dict]:
     return [{"name": n, "count": counts[n]} for n in STEP_FUNCS if counts[n]]
 
 
+def _extras(lab) -> dict:
+    """What the user still has to do by hand, and spec warnings, for validate/build reports."""
+    out = {}
+    if lab.manual_steps:
+        out["manual_steps"] = lab.manual_steps
+    if lab.warnings():
+        out["warnings"] = lab.warnings()
+    return out
+
+
 @mcp.tool()
 def pt_lab_validate(spec: str) -> dict:
     """Check a lab.yaml (file path or YAML text) without changing PT.
@@ -201,13 +211,13 @@ def pt_lab_validate(spec: str) -> dict:
     except SpecError as e:
         return {"ok": False, "errors": e.messages}
     if not _connected():
-        return {"ok": True, "steps": _counts(lab),
+        return {"ok": True, "steps": _counts(lab), **_extras(lab),
                 "note": "device models not checked: Packet Tracer is not connected"}
     try:
         steps = plan_build(lab, _catalog())
     except SpecError as e:
         return {"ok": False, "errors": e.messages}
-    return {"ok": True, "steps": [{"name": s.name, "count": len(s.items)} for s in steps]}
+    return {"ok": True, "steps": [{"name": s.name, "count": len(s.items)} for s in steps], **_extras(lab)}
 
 
 @mcp.tool()
@@ -237,7 +247,7 @@ def pt_lab_build(spec: str) -> dict:
     device_count = _run("return ptb.labDeviceCount();", 10)
     runner = _get_runner()
     build_id = runner.start(lab.lab, steps, mode=lab.mode, device_count=device_count)
-    return runner.wait(build_id, BUILD_WAIT_S)
+    return {**runner.wait(build_id, BUILD_WAIT_S), **_extras(lab)}
 
 
 @mcp.tool()
@@ -341,8 +351,13 @@ def pt_lab_patch(spec: str, pkt_path: str) -> dict:
         new_xml, changes = apply_patches(xml, lab, macs, port_macs)
     except PatchError as e:
         raise ToolError(str(e)) from e
-    out = src.with_name(src.stem + ".patched.pkt")
-    out.write_bytes(encrypt_pkt(new_xml.encode("utf-8")))
+    # never overwrite an earlier patched copy: the user may have kept working in it (Ctrl+S)
+    out, n = src.with_name(src.stem + ".patched.pkt"), 2
+    while out.exists():
+        out, n = src.with_name(f"{src.stem}.patched-{n}.pkt"), n + 1
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_bytes(encrypt_pkt(new_xml.encode("utf-8")))
+    os.replace(tmp, out)
     return {"patched_path": str(out), "changes": changes,
             "next": f"In Packet Tracer: File > Open > {out}, then run the checks."}
 

@@ -369,5 +369,34 @@ function modalRouter(pt) {
     check("thing script restarted after I/O refit", calls.join(",") === "stop RGB LED (JavaScript),run RGB LED (JavaScript)", calls);
 }
 
+// a replacement PT refuses must not leave the host without its NIC: the old module is put back
+{
+    const pt = makePT(); const ptb = load(pt); const srv = pt.makeDevice(9, "Server-PT", "SRV");
+    const slots = { 0: "PT-HOST-NM-1CFE" }; const removed = [];
+    srv.addModule = function (s, t, m) { if (slots[s] || m === "PT-NOT-FOR-THIS-SLOT") { return false; } slots[s] = m; return true; };
+    srv.removeModule = function (s) { if (!slots[s]) { return false; } removed.push(s); delete slots[s]; return true; };
+    srv.getRootModule = function () { return { getModuleAt(i) { return slots[i] ? { getDescriptor() { return { getModel() { return slots[i]; }, getType() { return 7; } }; } } : null; },
+        addModuleAt() { return false; } }; };
+    const r = ptb.addModules([{ device: "SRV", slot: "0", model: "PT-NOT-FOR-THIS-SLOT", type: 7 }]);
+    check("failed replacement restores the old NIC", r[0].ok === false && slots[0] === "PT-HOST-NM-1CFE" && /restored/.test(r[0].error), { r, slots });
+    removed.length = 0; slots[0] = "PT-HOST-NM-1CFE";
+    const same = ptb.addModules([{ device: "SRV", slot: "0", model: "PT-HOST-NM-1CFE", type: 7 }]);
+    check("module already in place is left alone", same[0].ok && removed.length === 0, { same, removed });
+}
+
+// refit errors never leave a new thing powered off
+{
+    const pt = makePT(); const ptb = load(pt); let dev = null;
+    pt.hooks.onMake = function (d) {
+        if (d.type !== 39) { return; }
+        dev = d;
+        const io = { getSlotCount() { return 10; }, getModuleAt(i) { return i === 6 ? {} : null; },
+            removeModuleAt() { throw new Error("PT refused"); }, addModuleAt() { return true; } };
+        d.getRootModule = function () { return { getModuleAt(i) { return i === 1 ? io : null; } }; };
+    };
+    const r = ptb.addDevices([{ name: "MS", model: "Metal Sensor", type: 39, x: 0, y: 0 }]);
+    check("thing powered on after a refit error", r[0].ok && dev.power === true, { r, power: dev && dev.power });
+}
+
 if (failures) { process.exit(1); }
 console.log("PASS");

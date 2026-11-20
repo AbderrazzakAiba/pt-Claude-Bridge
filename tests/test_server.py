@@ -366,3 +366,22 @@ def test_read_macs_prefers_the_wired_port(fake_client):
     fake_client.results["ptb.readNetwork()"] = {"ok": True, "value": net}
     macs, _ = server._read_macs({"CAM"}, set())
     assert macs == {"CAM": "0002.1674.4814"}
+
+
+def test_lab_patch_never_overwrites_an_existing_patched_file(tmp_path, lab_client):
+    from test_patch import LAB, XML
+    lab_client.results["ptb.readNetwork"] = {"ok": True, "value": {"links": [], "devices": [
+        {"name": "SRV", "ports": [{"name": "FastEthernet0", "mac": "0002.4AE9.16AB", "linked": True}]},
+        {"name": "MCU", "ports": [{"name": "FastEthernet0", "mac": "0060.4709.3106", "linked": True}]}]}}
+    src = _pkt(tmp_path, XML)
+    first = pt_lab_patch(LAB, str(src))["patched_path"]
+    saved = open(first, "rb").read()                      # the user kept working in it and saved
+    second = pt_lab_patch(LAB, str(src))["patched_path"]
+    assert second != first and second.endswith("lab.patched-2.pkt")
+    assert open(first, "rb").read() == saved
+
+
+def test_validate_reports_manual_steps(monkeypatch):
+    monkeypatch.setattr(server, "_connected", lambda: False)
+    out = server.pt_lab_validate("lab: t\ndevices:\n  - {name: PC, model: PC-PT}\nmanual_steps: [open the browser]\n")
+    assert out["ok"] and out["manual_steps"] == ["open the browser"]

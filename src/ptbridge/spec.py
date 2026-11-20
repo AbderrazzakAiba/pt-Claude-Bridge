@@ -232,6 +232,15 @@ def _cross_check(lab: Lab) -> list[str]:
             ref = host.ipv6.gateway_port() if host.ipv6 else None
             if ref and ref.split(":", 1)[0] not in names:
                 msgs.append(f"hosts.{dev}.ipv6.gateway: '{ref.split(':', 1)[0]}' is not in devices")
+    # parsed and checked, but pt_lab_build does not configure these yet: refuse, never skip silently
+    later = "is not supported yet (deferred): configure it by hand and list it in manual_steps"
+    if lab.wireless and (lab.wireless.access_points or lab.wireless.clients):
+        msgs.append(f"wireless {later}")
+    for name, srv in lab.servers.items():
+        if srv.dns:
+            msgs.append(f"servers.{name}.dns {later}")
+        if srv.http is not None:
+            msgs.append(f"servers.{name}.http {later}")
     iot_servers = {name for name, s in lab.servers.items() if s.iot}
     for dev, reg in lab.iot.items():
         if reg.server not in iot_servers:
@@ -239,23 +248,36 @@ def _cross_check(lab: Lab) -> list[str]:
     return msgs
 
 
-def _load_program_files(raw: dict, base: Path) -> list[str]:
+def _load_program_files(raw: dict, base: Path | None) -> list[str]:
+    """Replace {file: path} program entries by the file text. Paths must stay inside the lab
+    file's folder (a shared lab.yaml must not pull other files from the disk into PT)."""
     msgs = []
     for dev, prog in (raw.get("programs") or {}).items():
         if not isinstance(prog, dict):
             continue
         for fname, content in (prog.get("files") or {}).items():
-            if isinstance(content, dict) and set(content) == {"file"}:
-                path = (base / content["file"]).resolve()
-                if not path.is_file():
-                    msgs.append(f"programs.{dev}.files.{fname}: file not found: {content['file']}")
-                    continue
+            if not (isinstance(content, dict) and set(content) == {"file"}):
+                continue
+            where = f"programs.{dev}.files.{fname}"
+            if base is None:
+                msgs.append(f"{where}: {{file: ...}} needs a lab file (give the path of the .yaml, not its text)")
+                continue
+            path = (base / str(content["file"])).resolve()
+            if not path.is_relative_to(base):
+                msgs.append(f"{where}: {content['file']} is outside the lab file's folder")
+                continue
+            if not path.is_file():
+                msgs.append(f"{where}: file not found: {content['file']}")
+                continue
+            try:
                 prog["files"][fname] = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as e:
+                msgs.append(f"{where}: cannot read {content['file']} as UTF-8 text ({e.__class__.__name__})")
     return msgs
 
 
 def load_spec(text_or_path: str) -> Lab:
-    text, base = text_or_path, Path.cwd()
+    text, base = text_or_path, None
     if text_or_path.strip().lower().endswith((".yaml", ".yml")) and Path(text_or_path).is_file():
         text = Path(text_or_path).read_text(encoding="utf-8")
         base = Path(text_or_path).resolve().parent

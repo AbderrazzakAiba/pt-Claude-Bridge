@@ -165,13 +165,17 @@ function refitThingIo(d) {
     if (!io) { return; }
     var wasOn = attempt(function () { return d.getPower(); }, true);
     attempt(function () { d.setPower(false); }, null);
-    for (var i = 0; i < io.getSlotCount(); i++) {
-        if (io.getModuleAt(i)) {
-            io.removeModuleAt(i);
-            io.addModuleAt("PT-IOT-CUSTOM-IO", i);
+    try {
+        for (var i = 0; i < io.getSlotCount(); i++) {
+            if (io.getModuleAt(i)) {
+                // replaced by PT-IOT-CUSTOM-IO whatever it was: verified live on PT 9.0.1 for every thing
+                // used here (the GUI shows the same model in these slots)
+                attempt(function () { io.removeModuleAt(i); io.addModuleAt("PT-IOT-CUSTOM-IO", i); }, null);
+            }
         }
+    } finally {
+        if (wasOn) { attempt(function () { d.setPower(true); }, null); }
     }
-    if (wasOn) { attempt(function () { d.setPower(true); }, null); }
     // the thing's own script started at creation and attached its interrupts to the old modules
     // (an RGB LED ignored every write until restarted, live PT 9): restart what is running
     attempt(function () {
@@ -210,27 +214,42 @@ ptb.addModules = function (items) {
     return each(items, function (it) { return it.device + " " + it.slot; }, function (it) {
         var d = device(it.device);
         var wasOn = d.getPower();
-        d.setPower(false);
         var numeric = /^\d+$/.test(it.slot);
-        function put() {
-            var done = attempt(function () { return d.addModule(it.slot, it.type, it.model); }, false);
+        function put(model, type) {
+            var done = attempt(function () { return d.addModule(it.slot, type, model); }, false);
             if (!done && numeric) {
                 // IoT devices (MCU-PT, SBC-PT, things): only the root module accepts it (live PT 9)
-                done = attempt(function () { return d.getRootModule().addModuleAt(it.model, parseInt(it.slot, 10)); }, false);
+                done = attempt(function () { return d.getRootModule().addModuleAt(model, parseInt(it.slot, 10)); }, false);
             }
             return done;
         }
-        var ok = put();
-        if (!ok && numeric && REPLACEABLE[d.getType()] &&
-                attempt(function () { return d.getRootModule().getModuleAt(parseInt(it.slot, 10)); }, null)) {
-            // the slot holds the default NIC (FastEthernet on a PC/server, Wireless on a thing): replace it
-            ok = attempt(function () { return d.removeModule(it.slot); }, false) && put();
+        // module in that root slot now, read through its descriptor (getModuleNameAsString says "None")
+        var current = numeric ? attempt(function () { return d.getRootModule().getModuleAt(parseInt(it.slot, 10)); }, null) : null;
+        var old = current ? attempt(function () {
+            var desc = current.getDescriptor();
+            return { model: String(desc.getModel()), type: desc.getType() };
+        }, { model: null, type: null }) : null;
+        if (old && old.model === it.model) { return { ok: true, detail: { unchanged: true } }; }
+        d.setPower(false);
+        var error = null;
+        var ok = put(it.model, it.type);
+        if (!ok && old && REPLACEABLE[d.getType()]) {
+            // the slot holds the default NIC (FastEthernet on a PC/server, Wireless on a thing): replace it,
+            // and put the old one back if PT refuses the new model so the device keeps a network port
+            if (attempt(function () { return d.removeModule(it.slot); }, false)) {
+                ok = put(it.model, it.type);
+                if (!ok) {
+                    error = "PT refused module " + it.model + " in slot " + it.slot + "; the previous module " + (old.model || "(unknown)") +
+                        (old.model && put(old.model, old.type) ? " was restored" : " could NOT be restored");
+                }
+            }
         }
         if (wasOn) {
             d.setPower(true);
             if (BOOTS[d.getType()]) { d.skipBoot(); }
         }
-        return ok ? { ok: true } : { ok: false, error: "PT refused module " + it.model + " in slot " + it.slot + " (wrong slot or slot in use)" };
+        if (ok) { return { ok: true }; }
+        return { ok: false, error: error || ("PT refused module " + it.model + " in slot " + it.slot + " (wrong slot or slot in use)") };
     });
 };
 
@@ -445,5 +464,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.8";
+ptb.version = "0.3.9";
 return ptb.version;
