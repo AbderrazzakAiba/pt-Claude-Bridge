@@ -6,11 +6,13 @@ from typing import Literal
 from ptbridge.catalog import LINK_TYPES, Catalog
 from ptbridge.spec import Lab, SpecError
 
-StepName = Literal["devices", "modules", "links", "ios", "hosts"]
+StepName = Literal["devices", "modules", "links", "ios", "hosts", "programs"]
 STEP_FUNCS: dict[str, str] = {
     "devices": "addDevices", "modules": "addModules", "links": "addLinks",
-    "ios": "configureIos", "hosts": "configureHosts",
+    "ios": "configureIos", "hosts": "configureHosts", "programs": "writePrograms",
 }
+# custom I/O links and IPv6 host addresses cannot be set through PT's ipc API:
+# they are written into the saved .pkt by ptbridge.patch (pt_lab_patch).
 
 
 # Lines people copy from lab statements that the build handles itself.
@@ -68,7 +70,7 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
             {"a_dev": a[0], "a_port": a[1], "b_dev": b[0], "b_port": b[1], "type": LINK_TYPES[link.cable]}
             for link in lab.links
             for a, b in [link.ends()]
-            if frozenset({link.a, link.b}) not in existing.links
+            if link.cable != "custom_io" and frozenset({link.a, link.b}) not in existing.links
         ],
         "ios": [
             {"device": dev, "lines": _ios_lines(text)}
@@ -84,6 +86,11 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
                 "dns": str(h.dns) if h.dns else None,
             }
             for dev, h in lab.hosts.items()
+            if h.ip is not None or h.dhcp
+        ],
+        "programs": [
+            {"device": dev, "project": p.project, "language": p.language, "files": dict(p.files), "run": p.run}
+            for dev, p in lab.programs.items()
         ],
     }
     return [
