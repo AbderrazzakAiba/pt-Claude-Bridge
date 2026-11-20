@@ -350,5 +350,24 @@ function modalRouter(pt) {
     check("OSPFv3 NORTRID warning is not an error", r[0].ok, r);
 }
 
+// a thing's own script attached its interrupts to the old I/O modules: restart running projects after the refit
+{
+    const pt = makePT(); const ptb = load(pt); const calls = [];
+    pt.hooks.onMake = function (d) {
+        if (d.type !== 39) { return; }
+        const io = { getSlotCount() { return 10; }, getModuleAt(i) { return i === 6 ? {} : null; },
+            removeModuleAt() {}, addModuleAt() { return true; } };
+        d.getRootModule = function () { return { getModuleAt(i) { return i === 1 ? io : null; } }; };
+        const files = ["RGB LED (JavaScript)", "RGB LED (Python)"];
+        d.getProcess = function () { return { getFileSystem() { return {
+            getFileCount() { return files.length; }, getFileAt(i) { return { getName() { return files[i]; } }; } }; } }; };
+        d.isProjectRunning = function (n) { return n === "RGB LED (JavaScript)"; };
+        d.stopProject = function (n) { calls.push("stop " + n); };
+        d.runProject = function (n) { calls.push("run " + n); return true; };
+    };
+    ptb.addDevices([{ name: "LED1", model: "RGB LED", type: 39, x: 0, y: 0 }]);
+    check("thing script restarted after I/O refit", calls.join(",") === "stop RGB LED (JavaScript),run RGB LED (JavaScript)", calls);
+}
+
 if (failures) { process.exit(1); }
 console.log("PASS");

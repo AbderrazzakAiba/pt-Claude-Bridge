@@ -172,6 +172,15 @@ function refitThingIo(d) {
         }
     }
     if (wasOn) { attempt(function () { d.setPower(true); }, null); }
+    // the thing's own script started at creation and attached its interrupts to the old modules
+    // (an RGB LED ignored every write until restarted, live PT 9): restart what is running
+    attempt(function () {
+        var fs = d.getProcess("FileManager").getFileSystem("Dev:");
+        for (var j = 0; j < fs.getFileCount(); j++) {
+            var name = fs.getFileAt(j).getName();
+            if (d.isProjectRunning(name)) { d.stopProject(name); d.runProject(name, true); }
+        }
+    }, null);
 }
 
 // Custom variables (getDeviceProperty in device scripts), e.g. ALLOY on a car for metal sensors
@@ -436,5 +445,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.7";
+ptb.version = "0.3.8";
 return ptb.version;
