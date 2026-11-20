@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Claude Bridge</title>
+    <script src="interface.js"></script>
+    <style>
+        body { font-family: Segoe UI, sans-serif; font-size: 13px; margin: 12px; }
+        input { width: 100%; box-sizing: border-box; padding: 4px; }
+        #status { margin-top: 10px; font-weight: 600; }
+        #log { margin-top: 8px; color: #555; white-space: pre-line; font-family: Consolas, monospace; font-size: 11px; }
+    </style>
+</head>
+<body>
+    <label for="token">Bridge token</label>
+    <input id="token" type="password" onchange="saveToken()">
+    <div id="status">Starting...</div>
+    <div id="log"></div>
+    <script>loadTokenAndStart();</script>
+</body>
+</html>
