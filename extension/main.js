@@ -1,8 +1,10 @@
-// Claude Bridge (test) - minimal PT 9 Script Module, Task 1 feasibility.
-// Speaks the spike protocol: the webview fetches JS and calls $se('runCode', js).
-// `window` is a global on purpose: jobs post results through window.webview.
+// Claude Bridge - PT 9 Script Module (Script Engine side).
+// The webview polls the local bridge and calls $se('ptbRunJob', jobJson).
+// Jobs run here with the `ptb` runtime (runtime.js); results go back via the webview.
+// `window` is a global on purpose: ptb._post uses window.webview.
 
-var CB_TITLE = "Claude Bridge (test)";
+var CB_TITLE = "Claude Bridge";
+var CB_JOB_ID = /^[0-9a-f]{32}$/;
 
 function cbWindow() {
     this.webview = null;
@@ -11,7 +13,7 @@ function cbWindow() {
 
 cbWindow.prototype.show = function () {
     if (webViewManager.getWebView(this.webviewId) == null) {
-        this.webview = webViewManager.createWebView(CB_TITLE, "this-sm:index.html", 420, 320);
+        this.webview = webViewManager.createWebView(CB_TITLE, "this-sm:index.html", 440, 360);
         this.webviewId = this.webview.getWebViewId();
         this.webview.registerEvent("closed", this, this.closed);
     }
@@ -53,19 +55,34 @@ function main() {
     window = new cbWindow();
     cbMenuInstance = new cbMenu();
     cbMenuInstance.init();
+    window.show();  // open on start so the bridge connects without a click
 }
 
 function cleanUp() {
     cbMenuInstance.cleanUp();
 }
 
-// Called from the webview. Never shows a message box: errors are swallowed here
-// because spike jobs already catch and report their own errors.
-function runCode(scriptText) {
+// Runs one job. Never throws and never opens a message box: every outcome,
+// including syntax errors, is posted back as {ok, value | error, line}.
+function ptbRunJob(jobJson) {
+    var job;
     try {
-        new Function(scriptText)();
-        return true;
+        job = JSON.parse(jobJson);
     } catch (e) {
-        return false;
+        return;  // not a job; nothing to answer
+    }
+    if (!CB_JOB_ID.test(job.id)) { return; }
+    var fn;
+    try {
+        fn = new Function("ptb", job.code);
+    } catch (e) {
+        ptb._post(job.id, { ok: false, error: "SyntaxError: " + e.message, line: e.lineNumber || null });
+        return;
+    }
+    try {
+        var value = fn(ptb);
+        ptb._post(job.id, { ok: true, value: value === undefined ? null : value });
+    } catch (e) {
+        ptb._post(job.id, { ok: false, error: String(e), line: e.lineNumber || null });
     }
 }

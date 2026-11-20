@@ -5,16 +5,23 @@
     <title>Claude Bridge</title>
     <script src="interface.js"></script>
     <style>
-        body { font-family: Segoe UI, sans-serif; font-size: 13px; margin: 12px; }
+        body { font-family: Segoe UI, sans-serif; font-size: 13px; margin: 12px; color: #1f2328; }
         input { width: 100%; box-sizing: border-box; padding: 4px; }
-        #status { margin-top: 10px; font-weight: 600; }
-        #log { margin-top: 8px; color: #555; white-space: pre-line; font-family: Consolas, monospace; font-size: 11px; }
+        .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+        #dot { width: 12px; height: 12px; border-radius: 50%; background: #999; flex: none; }
+        #dot.green { background: #1a7f37; } #dot.yellow { background: #bf8700; } #dot.red { background: #cf222e; }
+        #status { font-weight: 600; flex: 1; }
+        #log { margin-top: 8px; color: #57606a; white-space: pre-line; font-family: Consolas, monospace; font-size: 11px; }
     </style>
 </head>
 <body>
     <label for="token">Bridge token</label>
-    <input id="token" type="password" onchange="saveToken()">
-    <div id="status">Starting...</div>
+    <input id="token" type="password" oninput="saveToken()" onchange="saveToken()">
+    <div class="row">
+        <div id="dot"></div>
+        <div id="status">Starting...</div>
+        <button id="pause" onclick="togglePause()">Pause</button>
+    </div>
     <div id="log"></div>
     <script>loadTokenAndStart();</script>
 </body>

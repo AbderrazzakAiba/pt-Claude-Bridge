@@ -1,6 +1,7 @@
 """MCP server: tools that let Claude inspect and drive Packet Tracer 9."""
 import os
 import re
+import time
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -20,6 +21,8 @@ NOT_CONNECTED_HINT = (
     "Packet Tracer is not connected. Open PT, then Extensions > Claude Bridge, "
     "and make sure the window shows 'Connected'."
 )
+
+CONNECT_GRACE_S = 4.0  # PT's webview retries every second; first poll seen after ~1.6 s
 
 _client = None
 
@@ -52,7 +55,12 @@ def _run(code: str, timeout: float = 30.0):
 @mcp.tool()
 def pt_status() -> dict:
     """Bridge and Packet Tracer connection status, runtime version, device count."""
-    s = dict(_get_client().status())
+    client = _get_client()
+    s = dict(client.status())
+    deadline = time.monotonic() + CONNECT_GRACE_S
+    while not s.get("connected") and time.monotonic() < deadline:
+        time.sleep(0.2)  # bridge may have just started; give PT time to poll
+        s = dict(client.status())
     s["expected_runtime"] = RUNTIME_VERSION
     s["runtime_ok"] = s.get("runtime_version") == RUNTIME_VERSION
     if s.get("connected"):

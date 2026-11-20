@@ -87,10 +87,38 @@ def test_status_connected_reports_device_count(fake_client):
     assert s["runtime_ok"] is True and s["device_count"] == 26 and "hint" not in s
 
 
-def test_status_disconnected_gives_hint(fake_client):
+def test_status_disconnected_gives_hint(fake_client, monkeypatch):
+    monkeypatch.setattr(server, "CONNECT_GRACE_S", 0.1)
     fake_client.connected = False
     s = pt_status()
     assert "Claude Bridge" in s["hint"] and fake_client.codes == []
+
+
+def test_status_waits_for_first_poll(fake_client, monkeypatch):
+    # the bridge starts on the first tool call; PT needs ~1.6 s to find it
+    monkeypatch.setattr(server, "CONNECT_GRACE_S", 2.0)
+    fake_client.connected = False
+    calls = {"n": 0}
+    orig = fake_client.status
+
+    def status():
+        calls["n"] += 1
+        if calls["n"] >= 3:
+            fake_client.connected = True
+        return orig()
+
+    fake_client.status = status
+    s = pt_status()
+    assert s["connected"] is True and s["device_count"] == 26
+
+
+def test_status_gives_up_after_grace(fake_client, monkeypatch):
+    monkeypatch.setattr(server, "CONNECT_GRACE_S", 0.3)
+    fake_client.connected = False
+    import time
+    t0 = time.monotonic()
+    s = pt_status()
+    assert s["connected"] is False and "hint" in s and time.monotonic() - t0 < 1.5
 
 
 def test_read_network_calls_runtime(fake_client):
