@@ -254,6 +254,16 @@ function modalRouter(pt) {
     check("ip dhcp excluded-address not opener", ptb._opensSubmode("ip dhcp excluded-address 10.0.0.1") === false);
 }
 
+// IoT devices (MCU-PT): device.addModule refuses, the root module's addModuleAt(model, index) works (live PT 9)
+{
+    const pt = makePT(); const ptb = load(pt); const mcu = pt.makeDevice(36, "MCU-PT", "MCU");
+    mcu.addModule = function () { return false; };
+    const added = [];
+    mcu.getRootModule = function () { return { addModuleAt(model, idx) { if (typeof model !== "string") { return false; } added.push([model, idx]); return true; } }; };
+    const r = ptb.addModules([{ device: "MCU", slot: "0", model: "PT-IOT-NM-1CGE", type: 22 }]);
+    check("addModules falls back to root addModuleAt", r[0].ok && added.length === 1 && added[0][0] === "PT-IOT-NM-1CGE" && added[0][1] === 0, { r, added });
+}
+
 // PT adds a Power Distribution Device (type 45) on its own; it does not make a canvas "used"
 {
     const pt = makePT(); const ptb = load(pt);

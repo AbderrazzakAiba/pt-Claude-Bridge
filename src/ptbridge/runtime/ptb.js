@@ -155,6 +155,10 @@ ptb.addModules = function (items) {
         var wasOn = d.getPower();
         d.setPower(false);
         var ok = d.addModule(it.slot, it.type, it.model);
+        if (!ok && /^\d+$/.test(it.slot)) {
+            // IoT devices (MCU-PT, SBC-PT, things): only the root module accepts it (live PT 9)
+            ok = attempt(function () { return d.getRootModule().addModuleAt(it.model, parseInt(it.slot, 10)); }, false);
+        }
         if (wasOn) {
             d.setPower(true);
             if (BOOTS[d.getType()]) { d.skipBoot(); }
@@ -374,5 +378,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.1";
+ptb.version = "0.3.2";
 return ptb.version;
