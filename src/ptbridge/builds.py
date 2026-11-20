@@ -14,7 +14,9 @@ MAX_STEP_TIMEOUT_S = 300
 
 
 def step_timeout(step: Step) -> float:
-    return min(MAX_STEP_TIMEOUT_S, 20 + 2 * len(step.items))
+    # IOS cost grows with lines (each may need a fallback retry), not with devices.
+    lines = sum(len(i.get("lines", [])) for i in step.items)
+    return min(MAX_STEP_TIMEOUT_S, 20 + 2 * len(step.items) + 0.2 * lines)
 
 
 class BuildRunner:
@@ -30,8 +32,14 @@ class BuildRunner:
         report = {"build_id": build_id, "lab": lab, "state": "running", "steps": [],
                   "started": time.strftime("%H:%M:%S"), "finished": None}
         done, cancel = threading.Event(), threading.Event()
-        with self._lock:
+        with self._lock:  # check-and-register atomically: two starts at once cannot both run
+            running = next((b for b, r in self._reports.items() if r["state"] == "running"), None)
             self._reports[build_id], self._done[build_id], self._cancel[build_id] = report, done, cancel
+        if running:
+            self._finish(build_id, "refused",
+                         reason=f"build {running} is still running: wait for it (pt_lab_status) "
+                                "or stop it (pt_lab_cancel)")
+            return build_id
         if mode == "new" and device_count > 0:
             self._finish(build_id, "refused",
                          reason=f"canvas is not empty ({device_count} devices): open a new empty PT file, "
@@ -41,24 +49,33 @@ class BuildRunner:
         return build_id
 
     def _work(self, build_id: str, steps: list[Step]) -> None:
+        state = "failed"
+        try:
+            state = self._steps(build_id, steps)
+        finally:
+            self._finish(build_id, state)
+
+    def _steps(self, build_id: str, steps: list[Step]) -> str:
         state = "done"
         for step in steps:
             if self._cancel[build_id].is_set():
-                state = "cancelled"
-                break
-            result = self._run(step.js, step_timeout(step))
+                return "cancelled"
+            try:
+                result = self._run(step.js, step_timeout(step))
+            except Exception as e:  # connection to the bridge owner lost mid-step
+                result = {"ok": False, "error": f"{e.__class__.__name__}: {e}; the step may have run. "
+                                                "Check the lab before retrying."}
             entry = {"name": step.name, "count": len(step.items)}
             if not result.get("ok"):
                 entry.update(ok=False, error=result.get("error", "unknown error"))
                 self._append(build_id, entry)
-                state = "failed"
-                break
+                return "failed"
             items = result.get("value") or []
             entry.update(ok=all(i.get("ok") for i in items), items=items)
             self._append(build_id, entry)
             if not entry["ok"]:
                 state = "done_with_errors"
-        self._finish(build_id, state)
+        return state
 
     def _append(self, build_id: str, entry: dict) -> None:
         with self._lock:

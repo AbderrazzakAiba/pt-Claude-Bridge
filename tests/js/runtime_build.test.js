@@ -173,6 +173,7 @@ function load(pt) {
     let sub = null;  // null = global config
     r1.enterCommand = function (cmd, mode) {
         this.entered.push([cmd, mode]);
+        if (mode === "global") { sub = null; }                 // PT: mode "global" = global config first
         if (cmd === "exit") { sub = null; return { first: 0, second: "\n" }; }
         if (/^interface /.test(cmd) || /^ip dhcp pool /.test(cmd)) {
             if (sub) { return { first: 2, second: "\n" }; }      // PT: not valid inside a sub-mode
@@ -189,7 +190,8 @@ function load(pt) {
     const errs = r[0].detail.errors.map((e) => e.line);
     check("ios sub-mode fallback fixes interface/pool lines", errs.length === 1 && errs[0] === "nonsense", r[0].detail);
     const sent = r1.entered.map((e) => e[0]);
-    check("ios fallback sends exit before retry", sent.indexOf("exit") >= 0 && sent.lastIndexOf("interface Gi0/0.10") > sent.indexOf("exit"), sent);
+    const retried = r1.entered.filter((e) => e[0] === "interface Gi0/0.10");
+    check("ios fallback retries in global mode", retried.length === 2 && retried[1][1] === "global", r1.entered);
 }
 
 // a real typo inside a sub-mode: report it and go back into that sub-mode
@@ -208,6 +210,48 @@ function load(pt) {
     check("typo reported once", errs.length === 1 && errs[0] === "descripton x", r[0].detail);
     const ns = r1.entered.find((e) => e[0] === "no shutdown");
     check("typo: back in the interface for the next line", ns && ns[2] === "interface Gi0/0", r1.entered);
+}
+
+// review fixes: precise sub-mode openers, failed re-entry, failed opener skips its body
+function modalRouter(pt) {
+    const r1 = pt.makeDevice(0, "2911", "R1");
+    r1.sub = null;
+    r1.enterCommand = function (cmd, mode) {
+        if (mode === "global") { this.sub = null; }
+        this.entered.push([cmd, mode, this.sub]);
+        if (/^(interface|router) /.test(cmd)) {
+            if (this.sub || /Gi9\/9/.test(cmd)) { return { first: 2, second: "\n" }; }
+            this.sub = cmd; return { first: 0, second: "\n" };
+        }
+        if (/^(typo|descripton)/.test(cmd)) { return { first: 2, second: "\n" }; }
+        return { first: 0, second: "\n" };
+    };
+    return r1;
+}
+{
+    const pt = makePT(); const ptb = load(pt); const r1 = modalRouter(pt);
+    const r = ptb.configureIos([{ device: "R1", lines: ["router ospf 1", "router-id 1.1.1.1", "typo here", "network 10.0.0.0 0.0.0.3 area 0"] }]);
+    const errs = r[0].detail.errors.map((e) => e.line);
+    check("router-id is not a sub-mode opener", errs.length === 1 && errs[0] === "typo here", r[0].detail);
+    const net = r1.entered.find((e) => e[0] === "network 10.0.0.0 0.0.0.3 area 0");
+    check("after typo, back in router ospf", net && net[2] === "router ospf 1", r1.entered);
+}
+{
+    const pt = makePT(); const ptb = load(pt); const r1 = modalRouter(pt);
+    const r = ptb.configureIos([{ device: "R1", lines: ["interface Gi0/0", "no shutdown", "interface Gi9/9", "ip address 10.0.0.1 255.0.0.0", "interface Gi0/1", "no shutdown"] }]);
+    const errs = r[0].detail.errors;
+    check("failed opener reported", errs[0].line === "interface Gi9/9", errs);
+    check("body of failed opener skipped", errs.length === 2 && /skipped/.test(errs[1].error) && errs[1].line === "ip address 10.0.0.1 255.0.0.0", errs);
+    check("skipped line never sent", !r1.entered.some((e) => e[0] === "ip address 10.0.0.1 255.0.0.0"), r1.entered);
+    const last = r1.entered.filter((e) => e[0] === "no shutdown").pop();
+    check("next opener resumes normally", last && last[2] === "interface Gi0/1", r1.entered);
+}
+{
+    const pt = makePT(); const ptb = load(pt); const r1 = modalRouter(pt);
+    check("crypto key generate is not an opener", ptb._opensSubmode("crypto key generate rsa general-keys modulus 1024") === false);
+    check("crypto isakmp policy is an opener", ptb._opensSubmode("crypto isakmp policy 10") === true);
+    check("vlan 10 opener, interface range opener", ptb._opensSubmode("vlan 10") && ptb._opensSubmode("interface range Fa0/1 - 5"));
+    check("ip dhcp excluded-address not opener", ptb._opensSubmode("ip dhcp excluded-address 10.0.0.1") === false);
 }
 
 // PT adds a Power Distribution Device (type 45) on its own; it does not make a canvas "used"

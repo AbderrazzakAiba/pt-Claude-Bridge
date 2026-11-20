@@ -183,24 +183,40 @@ ptb.addLinks = function (items) {
 // Real IOS runs a command that is invalid in a sub-mode (config-if, config-dhcp, ...) in the
 // parent mode. PT's enterCommand does not, and its console prompt does not show the mode
 // (verified live: stuck on the setup dialog). So we track the sub-mode ourselves: lines that
-// open one are remembered; an invalid line inside a sub-mode is retried after "exit"; if the
-// retry also fails it is a real error and we re-enter the sub-mode for the following lines.
-var OPENS_SUBMODE = /^(interface|router|line|ip dhcp pool|vlan|ip access-list|ipv6 access-list|class-map|policy-map|crypto|key chain|controller|ipv6 router|track|object-group|zone|zone-pair|aaa group|archive|spanning-tree mst configuration|ip sla|dial-peer|telephony-service|ephone|voice)\b/i;
+// open one are remembered; an invalid line inside a sub-mode is retried in global config
+// (enterCommand mode "global", deterministic at any nesting depth); if the retry also fails it
+// is a real error and we re-enter the sub-mode for the following lines. When a line that opens
+// a sub-mode itself fails, its body is skipped (reported) instead of landing in the wrong mode.
+// Openers must be followed by a space or end: `router-id` and `crypto key generate` are not.
+var OPENS_SUBMODE = /^(interface|router|line|ip dhcp pool|vlan|ip access-list|ipv6 access-list|class-map|policy-map|crypto isakmp policy|crypto map|crypto ipsec profile|crypto ipsec transform-set|key chain|ipv6 router|object-group|zone security|zone-pair security|spanning-tree mst configuration|ip sla|dial-peer|telephony-service|ephone|ephone-dn|voice register)(?=\s|$)/i;
+
+ptb._opensSubmode = function (line) { return OPENS_SUBMODE.test(line); };
+
+var SKIP = "skipped: the line that opens this mode failed";
 
 function enterWithFallback(d, line, mode, ctx) {
-    var res = d.enterCommand(line, mode);
-    if (res && res.first === 2 && ctx.sub) {
-        d.enterCommand("exit", "");
-        var retry = d.enterCommand(line, "");
+    var opener = OPENS_SUBMODE.test(line);
+    if (ctx.broken && !opener && !/^(exit|end)$/i.test(line)) {
+        return { first: -1, skipped: true };
+    }
+    var res = d.enterCommand(line, ctx.broken ? "global" : mode);
+    if (res && res.first === 2 && ctx.sub && !ctx.broken) {
+        var retry = d.enterCommand(line, "global");  // what IOS would do: run it in the parent mode
         if (retry && retry.first === 0) {
-            ctx.sub = OPENS_SUBMODE.test(line) ? line : null;
+            ctx.sub = opener ? line : null;
             return retry;
         }
-        d.enterCommand(ctx.sub, "");  // real error: go back where we were
+        var back = d.enterCommand(ctx.sub, "global");  // real error: go back where we were
+        if (!back || back.first !== 0) { ctx.sub = null; }
+        if (opener) { ctx.broken = true; ctx.sub = null; }
         return res;
     }
     if (res && res.first === 0) {
-        if (OPENS_SUBMODE.test(line)) { ctx.sub = line; } else if (/^(exit|end)$/i.test(line)) { ctx.sub = null; }
+        ctx.broken = false;
+        if (opener) { ctx.sub = line; } else if (/^(exit|end)$/i.test(line)) { ctx.sub = null; }
+    } else if (opener) {
+        ctx.broken = true;
+        ctx.sub = null;
     }
     return res;
 }
@@ -210,9 +226,13 @@ ptb.configureIos = function (items) {
         var d = device(it.device);
         if (BOOTS[d.getType()]) { d.skipBoot(); }
         var errors = [];
-        var ctx = { sub: null };
+        var ctx = { sub: null, broken: false };
         for (var i = 0; i < it.lines.length; i++) {
             var res = enterWithFallback(d, it.lines[i], i === 0 ? "global" : "", ctx);
+            if (res && res.skipped) {
+                errors.push({ line: it.lines[i], error: SKIP });
+                continue;
+            }
             errors = errors.concat(iosErrors(it.lines[i], res));
         }
         d.enterCommand("end", "");
@@ -313,5 +333,5 @@ ptb.hostCmdRead = function (name, offset) {
     return { text: text, done: done };
 };
 
-ptb.version = "0.2.6";
+ptb.version = "0.2.7";
 return ptb.version;

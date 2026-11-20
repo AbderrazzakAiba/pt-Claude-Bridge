@@ -101,3 +101,33 @@ def test_step_timeout_scales_with_items():
     r = BuildRunner(run)
     r.wait(r.start("lab", [step("ios", 50)], mode="new", device_count=0), 5)
     assert seen == [120]
+
+
+def test_exception_in_run_marks_build_failed():
+    def boom(code, timeout=30.0):
+        raise ConnectionResetError("owner died")
+    r = BuildRunner(boom)
+    rep = r.wait(r.start("lab", STEPS, mode="new", device_count=0), 3)
+    assert rep["state"] == "failed" and "owner died" in rep["steps"][0]["error"]
+    assert "may have run" in rep["steps"][0]["error"]
+
+
+def test_second_build_refused_while_running():
+    r = BuildRunner(FakeRun(delay=0.4))
+    first = r.start("lab", STEPS, mode="new", device_count=0)
+    second = r.wait(r.start("lab2", STEPS, mode="new", device_count=0), 1)
+    assert second["state"] == "refused" and first in second["reason"]
+    assert r.wait(first, 5)["state"] == "done"
+
+
+def test_ios_step_timeout_counts_lines():
+    seen = []
+
+    def run(code, timeout=30.0):
+        seen.append(timeout)
+        return {"ok": True, "value": []}
+
+    ios = Step("ios", [{"device": f"R{i}", "lines": ["x"] * 300} for i in range(3)], "return ptb.configureIos([]);")
+    r = BuildRunner(run)
+    r.wait(r.start("lab", [ios], mode="new", device_count=0), 5)
+    assert seen[0] >= 20 + 0.2 * 900

@@ -13,6 +13,15 @@ STEP_FUNCS: dict[str, str] = {
 }
 
 
+# Lines people copy from lab statements that the build handles itself.
+_MODE_ENTRY = {"enable", "en", "configure terminal", "conf t", "config t", "configure t"}
+
+
+def _ios_lines(text: str) -> list[str]:
+    lines = [ln.strip() for ln in text.splitlines()]
+    return [ln for ln in lines if ln and not ln.startswith("!") and ln.lower() not in _MODE_ENTRY]
+
+
 @dataclass
 class Step:
     name: StepName
@@ -62,7 +71,7 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
             if frozenset({link.a, link.b}) not in existing.links
         ],
         "ios": [
-            {"device": dev, "lines": [ln.strip() for ln in text.splitlines() if ln.strip()]}
+            {"device": dev, "lines": _ios_lines(text)}
             for dev, text in lab.ios.items()
         ],
         "hosts": [

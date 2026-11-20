@@ -76,3 +76,10 @@ def test_items_with_quotes_stay_valid_js_json():
     lab = load_spec("lab: t\ndevices:\n  - {name: R1, model: '2911'}\nios:\n  R1: |\n    banner motd #it's \"quoted\" </script>#\n")
     ios = {s.name: s for s in plan_build(lab, CAT)}["ios"]
     assert arg(ios)[0]["lines"] == ["banner motd #it's \"quoted\" </script>#"]
+
+
+def test_ios_drops_comments_and_mode_entry_lines():
+    lab = load_spec("lab: t\ndevices:\n  - {name: R1, model: '2911'}\nios:\n  R1: |\n"
+                    "    enable\n    configure terminal\n    ! base config\n    hostname R1\n    !\n    conf t\n    end\n")
+    ios = {s.name: s for s in plan_build(lab, CAT)}["ios"].items[0]
+    assert ios["lines"] == ["hostname R1", "end"]
