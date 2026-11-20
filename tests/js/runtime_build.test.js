@@ -331,5 +331,16 @@ function modalRouter(pt) {
     check("addDevices sets properties", r[0].ok && vars.ALLOY === "80", { r, vars });
 }
 
+// End hosts (PC 8, Server 9, Laptop 18): the FastEthernet NIC in slot 0 is replaced by a Gigabit one (live PT 9)
+{
+    const pt = makePT(); const ptb = load(pt); const pc = pt.makeDevice(9, "Server-PT", "SRV");
+    const slots = { 0: "PT-HOST-NM-1CFE" };
+    pc.addModule = function (s, t, m) { if (slots[s]) { return false; } slots[s] = m; return true; };
+    pc.removeModule = function (s) { if (!slots[s]) { return false; } delete slots[s]; return true; };
+    pc.getRootModule = function () { return { getModuleAt(i) { return slots[i] ? {} : null; }, addModuleAt() { return false; } }; };
+    const r = ptb.addModules([{ device: "SRV", slot: "0", model: "PT-HOST-NM-1CGE", type: 7 }]);
+    check("addModules replaces a host NIC", r[0].ok && slots[0] === "PT-HOST-NM-1CGE", { r, slots });
+}
+
 if (failures) { process.exit(1); }
 console.log("PASS");
