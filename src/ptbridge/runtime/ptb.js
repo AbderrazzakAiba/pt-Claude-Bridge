@@ -84,5 +84,197 @@ ptb.catalog = function () {
     return { devices: devices, modules: modules };
 };
 
-ptb.version = "0.2.1";
+// ---- build functions: each takes a list of items and returns one result per item
+// ---- ({item, ok, error?, detail?}); a failing item never stops the others.
+
+var BOOTS = { 0: 1, 1: 1, 16: 1 };              // router, switch, L3 switch
+var SYSLOG = /^%[A-Z0-9_]+-\d-[A-Z0-9_]+:/;      // %LINK-5-CHANGED: ... is not an error
+
+function device(name) {
+    var d = ipc.network().getDevice(name);
+    if (!d) { throw new Error("no device named '" + name + "'"); }
+    return d;
+}
+
+function workspace() {
+    return ipc.appWindow().getActiveWorkspace().getLogicalWorkspace();
+}
+
+function portNames(d) {
+    var out = [];
+    var n = attempt(function () { return d.getPortCount(); }, 0);
+    for (var i = 0; i < n; i++) { out.push(attempt(function () { return d.getPortAt(i).getName(); }, "?")); }
+    return out;
+}
+
+// device.enterCommand returns {first: status, second: output}; PT 9 reports errors as status
+// codes (verified live: 1 ambiguous, 2 invalid, 3 incomplete); the "% ..." text is not in the output.
+var IOS_STATUS = { 1: "% Ambiguous command", 2: "% Invalid input", 3: "% Incomplete command" };
+
+function iosErrors(line, res) {
+    var errs = [];
+    var code = res ? res.first : 0;
+    if (code) { errs.push({ line: line, error: IOS_STATUS[code] || ("% IOS status " + code) }); }
+    String((res && res.second) || "").split("\n").forEach(function (l) {
+        var t = l.replace(/^\s+/, "");
+        if (t.charAt(0) === "%" && !SYSLOG.test(t)) { errs.push({ line: line, error: t }); }
+    });
+    return errs;
+}
+
+function each(items, label, fn) {
+    var results = [];
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        try {
+            var r = fn(it) || {};
+            results.push({ item: label(it), ok: r.ok !== false, error: r.error, detail: r.detail });
+        } catch (e) {
+            results.push({ item: label(it), ok: false, error: String(e.message || e) });
+        }
+    }
+    return results;
+}
+
+ptb.addDevices = function (items) {
+    return each(items, function (it) { return it.name; }, function (it) {
+        if (ipc.network().getDevice(it.name)) { return { ok: false, error: "a device named '" + it.name + "' already exists" }; }
+        var orig = workspace().addDevice(it.type, it.model, it.x, it.y);
+        if (!orig) { return { ok: false, error: "PT refused to create model '" + it.model + "'" }; }
+        var d = device(orig);
+        d.setName(it.name);
+        if (BOOTS[it.type]) { d.skipBoot(); }
+        return { ok: true };
+    });
+};
+
+ptb.addModules = function (items) {
+    return each(items, function (it) { return it.device + " " + it.slot; }, function (it) {
+        var d = device(it.device);
+        var wasOn = d.getPower();
+        d.setPower(false);
+        var ok = d.addModule(it.slot, it.type, it.model);
+        if (wasOn) {
+            d.setPower(true);
+            if (BOOTS[d.getType()]) { d.skipBoot(); }
+        }
+        return ok ? { ok: true } : { ok: false, error: "PT refused module " + it.model + " in slot " + it.slot + " (wrong slot or slot in use)" };
+    });
+};
+
+ptb.addLinks = function (items) {
+    return each(items, function (it) { return it.a_dev + ":" + it.a_port + " - " + it.b_dev + ":" + it.b_port; }, function (it) {
+        var ends = [[it.a_dev, it.a_port], [it.b_dev, it.b_port]];
+        for (var i = 0; i < 2; i++) {
+            var d = device(ends[i][0]);
+            var p = d.getPort(ends[i][1]);
+            if (!p) {
+                return { ok: false, error: "no port '" + ends[i][1] + "' on " + ends[i][0] + "; ports on " + ends[i][0] + ": " + portNames(d).join(", ") };
+            }
+            if (attempt(function () { var l = p.getLink(); return l !== null && l !== undefined; }, false)) {
+                return { ok: false, error: ends[i][0] + ":" + ends[i][1] + " is already linked" };
+            }
+        }
+        var ok = workspace().createLink(it.a_dev, it.a_port, it.b_dev, it.b_port, it.type);
+        return ok ? { ok: true } : { ok: false, error: "PT refused the link (ports already linked or cable type does not fit these ports)" };
+    });
+};
+
+ptb.configureIos = function (items) {
+    return each(items, function (it) { return it.device; }, function (it) {
+        var d = device(it.device);
+        if (BOOTS[d.getType()]) { d.skipBoot(); }
+        var errors = [];
+        for (var i = 0; i < it.lines.length; i++) {
+            var res = d.enterCommand(it.lines[i], i === 0 ? "global" : "");
+            errors = errors.concat(iosErrors(it.lines[i], res));
+        }
+        d.enterCommand("end", "");
+        d.enterCommand("write memory", "enable");
+        return { ok: errors.length === 0, error: errors.length ? errors.length + " IOS line(s) failed" : undefined, detail: { errors: errors } };
+    });
+};
+
+function hostPort(d) {
+    var p = d.getPort("FastEthernet0");
+    if (p) { return p; }
+    var n = d.getPortCount();
+    for (var i = 0; i < n; i++) {
+        var q = d.getPortAt(i);
+        if (q && typeof q.setIpSubnetMask === "function") { return q; }
+    }
+    throw new Error("no IP-capable port on " + d.getName());
+}
+
+ptb.configureHosts = function (items) {
+    return each(items, function (it) { return it.device; }, function (it) {
+        var d = device(it.device);
+        if (it.dhcp) {
+            d.setDhcpFlag(true);
+            return { ok: true };
+        }
+        var p = hostPort(d);
+        d.setDhcpFlag(false);
+        p.setIpSubnetMask(it.ip, it.mask);
+        if (it.gateway) { p.setDefaultGateway(it.gateway); }
+        if (it.dns) { p.setDnsServerIp(it.dns); }
+        return { ok: true };
+    });
+};
+
+ptb.removeDevice = function (name) {
+    if (!ipc.network().getDevice(name)) { return { ok: false, error: "no device named '" + name + "'" }; }
+    return workspace().removeDevice(name) === false ? { ok: false, error: "PT refused to remove " + name } : { ok: true };
+};
+
+ptb.removeLink = function (name, port) {
+    try {
+        var p = device(name).getPort(port);
+        if (!p) { return { ok: false, error: "no port '" + port + "' on " + name }; }
+        p.deleteLink();
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, error: String(e.message || e) };
+    }
+};
+
+// ---- CLI ----
+
+ptb.deviceType = function (name) {
+    var d = ipc.network().getDevice(name);
+    return d ? d.getType() : null;
+};
+
+// IOS devices answer synchronously through device.enterCommand.
+ptb.cliIos = function (name, commands, mode) {
+    var d = device(name);
+    var out = [], errors = [];
+    for (var i = 0; i < commands.length; i++) {
+        var res = d.enterCommand(commands[i], i === 0 ? (mode || "enable") : "");
+        out.push(res && res.second ? res.second : "");
+        errors = errors.concat(iosErrors(commands[i], res));
+    }
+    return { output: out.join(""), errors: errors };
+};
+
+// Hosts (PC/Server) answer asynchronously (ping): start, then poll until the prompt returns.
+ptb.hostCmdStart = function (name, command) {
+    var cl = device(name).getCommandLine();
+    var offset = cl.getOutput().length;
+    cl.enterCommand(command);
+    return { offset: offset };
+};
+
+ptb.hostCmdRead = function (name, offset) {
+    var cl = device(name).getCommandLine();
+    var text = cl.getOutput().slice(offset);
+    var prompt = String(cl.getPrompt() || "").replace(/\s+$/, "");
+    var trimmed = text.replace(/\s+$/, "");
+    var firstBreak = trimmed.indexOf("\n");
+    var done = prompt.length > 0 && firstBreak >= 0 && trimmed.slice(-prompt.length) === prompt;
+    if (done) { text = trimmed.slice(0, trimmed.length - prompt.length); }
+    return { text: text, done: done };
+};
+
+ptb.version = "0.2.3";
 return ptb.version;
