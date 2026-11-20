@@ -296,3 +296,50 @@ def test_pt_cli_unknown_device_is_tool_error(lab_client):
     lab_client.results["ptb.deviceType"] = {"ok": True, "value": None}
     with pytest.raises(ToolError, match="no device named 'R9'"):
         pt_cli("R9", ["show clock"])
+
+
+# ---- phase 3 tools ----
+from ptbridge.ptfile import decrypt_pkt, encrypt_pkt
+from ptbridge.server import pt_lab_patch, pt_program
+
+
+def _pkt(tmp_path, xml):
+    p = tmp_path / "lab.pkt"
+    p.write_bytes(encrypt_pkt(xml.encode("utf-8")))
+    return p
+
+
+def test_lab_patch_writes_new_copy_and_keeps_original(tmp_path, lab_client):
+    from test_patch import LAB, XML
+    lab_client.results["ptb.readNetwork"] = {"ok": True, "value": {"links": [], "devices": [
+        {"name": "SRV", "ports": [{"name": "Bluetooth", "mac": "1111.2222.3333", "linked": False},
+                                  {"name": "FastEthernet0", "mac": "0002.4AE9.16AB", "linked": True}]},
+        {"name": "MCU", "ports": [{"name": "FastEthernet0", "mac": "0060.4709.3106", "linked": True}]}]}}
+    src = _pkt(tmp_path, XML)
+    before = src.read_bytes()
+    out = pt_lab_patch(LAB, str(src))
+    assert out["patched_path"].endswith("lab.patched.pkt") and src.read_bytes() == before
+    xml = decrypt_pkt(open(out["patched_path"], "rb").read()).decode("utf-8")
+    assert "<CLIENT_MODE>REMOTE_SERVER</CLIENT_MODE>" in xml and "eCustomIOLink" in xml
+    assert any("registered on SRV" in c for c in out["changes"])
+
+
+def test_lab_patch_bad_file_is_tool_error(tmp_path, lab_client):
+    from test_patch import LAB
+    p = tmp_path / "x.pkt"
+    p.write_bytes(b"garbage" * 10)
+    with pytest.raises(ToolError, match="Packet Tracer file"):
+        pt_lab_patch(LAB, str(p))
+
+
+def test_pt_program_write_and_output(lab_client):
+    lab_client.results["ptb.writePrograms"] = {"ok": True, "value": [{"item": "MCU P", "ok": True}]}
+    lab_client.results["ptb.programOutput"] = {"ok": True, "value": "hello\n"}
+    assert pt_program("MCU", "write", project="P", file="main.py", text="print(1)")["ok"] is True
+    assert '"main.py": "print(1)"' in [c for c in lab_client.codes if "writePrograms" in c][-1]
+    assert pt_program("MCU", "output") == {"device": "MCU", "output": "hello\n"}
+
+
+def test_pt_program_write_needs_text(lab_client):
+    with pytest.raises(ToolError, match="project, file and text"):
+        pt_program("MCU", "write", project="P")

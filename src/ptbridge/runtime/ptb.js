@@ -41,7 +41,8 @@ ptb.readNetwork = function () {
             var port = {
                 name: pname,
                 linked: attempt(function () { var l = p.getLink(); return l !== null && l !== undefined; }, false),
-                up: attempt(function () { return p.isPortUp(); }, null)
+                up: attempt(function () { return p.isPortUp(); }, null),
+                mac: attempt(function () { return p.getMacAddress(); }, null)
             };
             if (ip && ip !== "0.0.0.0") {
                 port.ip = ip;
@@ -373,5 +374,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.0";
+ptb.version = "0.3.1";
 return ptb.version;

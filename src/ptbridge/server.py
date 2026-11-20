@@ -280,3 +280,89 @@ def pt_cli(device: str, commands: list[str], mode: str = "enable", timeout: floa
         return run_cli(_raw_run, device, commands, mode=mode, timeout=timeout)
     except CliError as e:
         raise ToolError(str(e)) from e
+
+
+# ---- phase 3: .pkt patch stage and programs ----
+from pathlib import Path  # noqa: E402
+
+from ptbridge.patch import PatchError, apply_patches  # noqa: E402
+from ptbridge.ptfile import PtFileError, decrypt_pkt, encrypt_pkt  # noqa: E402
+
+_SKIP_PORTS = ("Bluetooth", "Vlan", "Virtual")
+
+
+def _host_macs(names: set[str]) -> dict[str, str]:
+    """MAC of each host's data port (linked port first), read live from PT."""
+    if not names:
+        return {}
+    _ensure_runtime()
+    net = _run("return ptb.readNetwork();", 60)
+    macs = {}
+    for d in net["devices"]:
+        if d["name"] not in names:
+            continue
+        ports = [p for p in d.get("ports", []) if p.get("mac") and not p["name"].startswith(_SKIP_PORTS)]
+        ports.sort(key=lambda p: not p.get("linked"))
+        if ports:
+            macs[d["name"]] = ports[0]["mac"]
+    return macs
+
+
+@mcp.tool()
+def pt_lab_patch(spec: str, pkt_path: str) -> dict:
+    """Write what PT's API cannot set into a SAVED copy of the lab file.
+
+    Covers IPv6 host addresses (EUI-64 from each device MAC), IoT service + accounts on servers,
+    IoT registration of devices, and custom I/O links. Reads `pkt_path` (the user saved the lab
+    there), writes `<name>.patched.pkt` next to it and never modifies the original. The user then
+    opens the patched file in Packet Tracer.
+    """
+    try:
+        lab = load_spec(spec)
+    except SpecError as e:
+        raise ToolError("lab spec errors:\n" + "\n".join(e.messages)) from e
+    src = Path(pkt_path)
+    if src.suffix.lower() != ".pkt" or not src.is_file():
+        raise ToolError(f"not a saved .pkt file: {pkt_path} (save the lab in PT first, File > Save As)")
+    try:
+        xml = decrypt_pkt(src.read_bytes()).decode("utf-8")
+    except (PtFileError, UnicodeDecodeError) as e:
+        raise ToolError(f"cannot read this Packet Tracer file: {e}") from e
+    macs = _host_macs({n for n, h in lab.hosts.items() if h.ipv6})
+    try:
+        new_xml, changes = apply_patches(xml, lab, macs)
+    except PatchError as e:
+        raise ToolError(str(e)) from e
+    out = src.with_name(src.stem + ".patched.pkt")
+    out.write_bytes(encrypt_pkt(new_xml.encode("utf-8")))
+    return {"patched_path": str(out), "changes": changes,
+            "next": f"In Packet Tracer: File > Open > {out}, then run the checks."}
+
+
+@mcp.tool()
+def pt_program(device: str, action: str, project: str | None = None, file: str | None = None,
+               text: str | None = None, language: str = "python") -> dict:
+    """MCU-PT/SBC-PT programs. action: list | write | run | output.
+
+    write: creates/overwrites `file` in `project` (does not run it); run: starts the project
+    (folder name as listed, e.g. 'Parking (Python)'); output: the device's program console.
+    """
+    _ensure_runtime()
+    dev = json.dumps(device)
+    if action == "list":
+        return {"device": device, "projects": _run(f"return ptb.listPrograms({dev});")}
+    if action == "write":
+        if not (project and file and text is not None):
+            raise ToolError("write needs project, file and text")
+        item = {"device": device, "project": project, "language": language, "files": {file: text}, "run": False}
+        res = _run(f"return ptb.writePrograms({json.dumps([item])});")[0]
+        if not res.get("ok"):
+            raise ToolError(res.get("error", "write failed"))
+        return {"ok": True}
+    if action == "run":
+        if not project:
+            raise ToolError("run needs project (as listed, e.g. 'Parking (Python)')")
+        return {"ok": bool(_run(f"return ptb.runProgram({dev}, {json.dumps(project)});"))}
+    if action == "output":
+        return {"device": device, "output": _run(f"return ptb.programOutput({dev});")}
+    raise ToolError("action must be list, write, run or output")
