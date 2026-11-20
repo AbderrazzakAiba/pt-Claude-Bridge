@@ -313,7 +313,7 @@ def pt_lab_patch(spec: str, pkt_path: str) -> dict:
     """Write what PT's API cannot set into a SAVED copy of the lab file.
 
     Covers IPv6 host addresses (EUI-64 from each device MAC), IoT service + accounts on servers,
-    IoT registration of devices, and custom I/O links. Reads `pkt_path` (the user saved the lab
+    IoT registration of devices and Cloud-PT connections. Reads `pkt_path` (the user saved the lab
     there), writes `<name>.patched.pkt` next to it and never modifies the original. The user then
     opens the patched file in Packet Tracer.
     """
