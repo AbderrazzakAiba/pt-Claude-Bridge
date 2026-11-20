@@ -44,7 +44,12 @@ def _get_client():
 
 
 def _run(code: str, timeout: float = 30.0):
-    result = _get_client().run(code, timeout)
+    try:
+        result = _get_client().run(code, timeout)
+    except PortInUseError as e:
+        raise ToolError(str(e)) from e
+    except OSError as e:  # owner process died or the HTTP call timed out
+        raise ToolError(f"The bridge lost the connection ({e.__class__.__name__}: {e}). Try again.") from e
     if not result.get("ok"):
         line = result.get("line")
         where = f" (line {line})" if line else ""

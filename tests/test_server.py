@@ -121,6 +121,25 @@ def test_status_gives_up_after_grace(fake_client, monkeypatch):
     assert s["connected"] is False and "hint" in s and time.monotonic() - t0 < 1.5
 
 
+@pytest.mark.parametrize("exc", [ConnectionResetError("reset"), TimeoutError("timed out")])
+def test_connection_errors_become_tool_errors(fake_client, exc):
+    def boom(code, timeout=30.0):
+        raise exc
+    fake_client.run = boom
+    with pytest.raises(ToolError, match="lost the connection"):
+        pt_read_network()
+
+
+def test_port_in_use_during_run_becomes_tool_error(fake_client):
+    from ptbridge.client import PortInUseError
+
+    def busy(code, timeout=30.0):
+        raise PortInUseError(54321)
+    fake_client.run = busy
+    with pytest.raises(ToolError, match="PTB_PORT"):
+        pt_read_network()
+
+
 def test_read_network_calls_runtime(fake_client):
     fake_client.results = {"ptb.readNetwork": {"ok": True, "value": {"devices": [], "links": []}}}
     assert pt_read_network() == {"devices": [], "links": []}

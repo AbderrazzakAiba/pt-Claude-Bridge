@@ -26,5 +26,10 @@ def load_or_create_token(path: Path | None = None) -> str:
         if existing:
             return existing
     token = secrets.token_urlsafe(24)
-    path.write_text(token, encoding="utf-8")
+    if path.exists():  # empty leftover file
+        path.unlink()
+    # 0o600 + O_EXCL: readable by this user only, never follow a pre-planted file
+    fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(token)
     return token

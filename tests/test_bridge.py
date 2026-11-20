@@ -48,4 +48,25 @@ def test_late_result_is_discarded(bridge):
     r = http_call(bridge.port, "POST", "/result?id=unknown", encode_hex('{"ok":true}').encode())
     assert r.status == 200
     time.sleep(0.05)
-    assert bridge.status()["queue"] == 0
+    assert bridge._results == {}
+
+
+def test_delivered_but_slow_job_says_it_may_have_run(bridge):
+    from fake_pt import FakePT
+    from conftest import TOKEN
+
+    def slow(code):
+        time.sleep(1.5)
+        return {"ok": True, "value": 1}
+
+    pt = FakePT(f"http://127.0.0.1:{bridge.port}", TOKEN, slow).start()
+    try:
+        r = bridge.submit("return 1;", timeout=0.7)
+        assert r["ok"] is False and "may have run" in r["error"]
+    finally:
+        pt.stop()
+
+
+def test_never_delivered_job_says_pt_did_not_answer(bridge):
+    r = bridge.submit("return 1;", timeout=0.3)
+    assert "did not answer" in r["error"] and "may have run" not in r["error"]

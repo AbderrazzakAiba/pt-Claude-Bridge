@@ -6,6 +6,7 @@ var cbToken = "";
 var cbPaused = false;
 var cbLastOk = 0;
 var cbLog = [];
+var cbPoll = null;   // the in-flight long-poll, aborted on Pause
 
 function setStatus(color, text) {
     document.getElementById("dot").className = color;
@@ -26,6 +27,7 @@ function saveToken() {
 
 function togglePause() {
     cbPaused = !cbPaused;
+    if (cbPaused && cbPoll) { cbPoll.abort(); }  // a job must not slip through after Pause
     document.getElementById("pause").textContent = cbPaused ? "Resume" : "Pause";
     setStatus("yellow", cbPaused ? "Paused" : "Resuming...");
 }
@@ -47,9 +49,16 @@ function poll() {
     if (cbPaused) { setTimeout(poll, 500); return; }
     if (!cbToken) { retry("red", "Paste the bridge token", 1000); return; }
     var x = new XMLHttpRequest();
+    cbPoll = x;
     x.open("GET", CB_URL + "/next?t=" + encodeURIComponent(cbToken) + "&v=" + PTB_VERSION, true);
     x.timeout = 25000;
     x.onload = function () {
+        cbPoll = null;
+        if (cbPaused) {  // job arrived after Pause: do not run it; the bridge times it out
+            if (x.responseText) { logLine("skipped (paused)"); }
+            setTimeout(poll, 500);
+            return;
+        }
         if (x.status === 200) {
             cbLastOk = Date.now();
             setStatus("green", "Connected");
@@ -67,7 +76,9 @@ function poll() {
             retry("yellow", "Bridge answered " + x.status, 1000);
         }
     };
+    x.onabort = function () { cbPoll = null; setTimeout(poll, 500); };
     x.onerror = x.ontimeout = function () {
+        cbPoll = null;
         retry("yellow", "Waiting for the bridge (start Claude)...", 1000);
     };
     x.send();

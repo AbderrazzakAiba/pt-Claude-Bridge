@@ -23,6 +23,10 @@ CORS = {
 CONNECTED_WINDOW_S = 30.0
 MAX_TIMEOUT_S = 300.0
 TIMEOUT_ERROR = "timeout: Packet Tracer did not answer. Is PT open with the Claude Bridge window?"
+DELIVERED_TIMEOUT_ERROR = (
+    "timeout: the job was delivered to Packet Tracer but no result came back in {t:g} s; "
+    "it may have run. Check the lab before retrying."
+)
 
 
 class _ExclusiveServer(ThreadingHTTPServer):
@@ -45,6 +49,7 @@ class Bridge:
         self._cond = threading.Condition()
         self._queue: list[tuple[str, str]] = []   # (job id, payload)
         self._pending: set[str] = set()           # ids still waiting for a result
+        self._delivered: set[str] = set()         # pending ids already handed to PT
         self._results: dict[str, dict] = {}
         self._last_poll: float | None = None
         self._runtime_version: str | None = None
@@ -71,9 +76,14 @@ class Bridge:
             self._cond.notify_all()
             done = self._cond.wait_for(lambda: job_id in self._results, timeout=timeout)
             self._pending.discard(job_id)
+            delivered = job_id in self._delivered
+            self._delivered.discard(job_id)
             self._queue = [j for j in self._queue if j[0] != job_id]
             result = self._results.pop(job_id, None) if done else None
-        return result if result is not None else {"ok": False, "error": TIMEOUT_ERROR}
+        if result is not None:
+            return result
+        error = DELIVERED_TIMEOUT_ERROR.format(t=timeout) if delivered else TIMEOUT_ERROR
+        return {"ok": False, "error": error}
 
     def status(self) -> dict:
         with self._cond:
@@ -93,10 +103,15 @@ class Bridge:
                 self._runtime_version = version
             self._cond.wait_for(lambda: self._queue, timeout=self.hold_seconds)
             self._last_poll = time.monotonic()
-            return self._queue.pop(0) if self._queue else None
+            if not self._queue:
+                return None
+            job = self._queue.pop(0)
+            self._delivered.add(job[0])
+            return job
 
     def _requeue(self, job: tuple[str, str]) -> None:
         with self._cond:
+            self._delivered.discard(job[0])
             if job[0] in self._pending:
                 self._queue.insert(0, job)
                 self._cond.notify_all()
