@@ -233,7 +233,7 @@ def pt_lab_build(spec: str) -> dict:
         steps = plan_build(lab, catalog, existing)
     except SpecError as e:
         raise ToolError("lab spec errors:\n" + "\n".join(e.messages)) from e
-    device_count = _run("return ipc.network().getDeviceCount();", 10)
+    device_count = _run("return ptb.labDeviceCount();", 10)
     runner = _get_runner()
     build_id = runner.start(lab.lab, steps, mode=lab.mode, device_count=device_count)
     return runner.wait(build_id, BUILD_WAIT_S)

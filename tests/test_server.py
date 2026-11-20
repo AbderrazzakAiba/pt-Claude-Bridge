@@ -221,7 +221,7 @@ def items_ok(n=1):
 @pytest.fixture
 def lab_client(fake_client):
     clear_catalog()
-    fake_client.results = {"ptb.catalog": CATALOG, "getDeviceCount": {"ok": True, "value": 0},
+    fake_client.results = {"ptb.catalog": CATALOG, "ptb.labDeviceCount": {"ok": True, "value": 0},
                            "ptb.add": items_ok(), "ptb.configure": items_ok()}
     yield fake_client
     clear_catalog()
@@ -252,7 +252,7 @@ def test_build_runs_steps_and_reports(lab_client):
 
 
 def test_build_new_refuses_non_empty_canvas(lab_client):
-    lab_client.results["getDeviceCount"] = {"ok": True, "value": 5}
+    lab_client.results["ptb.labDeviceCount"] = {"ok": True, "value": 5}
     rep = pt_lab_build(str(LABS / "vlan-router-on-a-stick.lab.yaml"))
     assert rep["state"] == "refused" and not any("ptb.addDevices" in c for c in lab_client.codes)
 

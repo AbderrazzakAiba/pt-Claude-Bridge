@@ -180,13 +180,39 @@ ptb.addLinks = function (items) {
     });
 };
 
+// Real IOS runs a command that is invalid in a sub-mode (config-if, config-dhcp, ...) in the
+// parent mode. PT's enterCommand does not, and its console prompt does not show the mode
+// (verified live: stuck on the setup dialog). So we track the sub-mode ourselves: lines that
+// open one are remembered; an invalid line inside a sub-mode is retried after "exit"; if the
+// retry also fails it is a real error and we re-enter the sub-mode for the following lines.
+var OPENS_SUBMODE = /^(interface|router|line|ip dhcp pool|vlan|ip access-list|ipv6 access-list|class-map|policy-map|crypto|key chain|controller|ipv6 router|track|object-group|zone|zone-pair|aaa group|archive|spanning-tree mst configuration|ip sla|dial-peer|telephony-service|ephone|voice)\b/i;
+
+function enterWithFallback(d, line, mode, ctx) {
+    var res = d.enterCommand(line, mode);
+    if (res && res.first === 2 && ctx.sub) {
+        d.enterCommand("exit", "");
+        var retry = d.enterCommand(line, "");
+        if (retry && retry.first === 0) {
+            ctx.sub = OPENS_SUBMODE.test(line) ? line : null;
+            return retry;
+        }
+        d.enterCommand(ctx.sub, "");  // real error: go back where we were
+        return res;
+    }
+    if (res && res.first === 0) {
+        if (OPENS_SUBMODE.test(line)) { ctx.sub = line; } else if (/^(exit|end)$/i.test(line)) { ctx.sub = null; }
+    }
+    return res;
+}
+
 ptb.configureIos = function (items) {
     return each(items, function (it) { return it.device; }, function (it) {
         var d = device(it.device);
         if (BOOTS[d.getType()]) { d.skipBoot(); }
         var errors = [];
+        var ctx = { sub: null };
         for (var i = 0; i < it.lines.length; i++) {
-            var res = d.enterCommand(it.lines[i], i === 0 ? "global" : "");
+            var res = enterWithFallback(d, it.lines[i], i === 0 ? "global" : "", ctx);
             errors = errors.concat(iosErrors(it.lines[i], res));
         }
         d.enterCommand("end", "");
@@ -238,6 +264,17 @@ ptb.removeLink = function (name, port) {
     }
 };
 
+// Devices the user placed. PT adds a Power Distribution Device (type 45) by itself
+// when devices are created, so it does not make a canvas "not empty".
+var AUTO_TYPES = { 45: 1 };
+ptb.labDeviceCount = function () {
+    var net = ipc.network(), n = 0;
+    for (var i = 0; i < net.getDeviceCount(); i++) {
+        if (!AUTO_TYPES[attempt(function () { return net.getDeviceAt(i).getType(); }, -1)]) { n++; }
+    }
+    return n;
+};
+
 // ---- CLI ----
 
 ptb.deviceType = function (name) {
@@ -276,5 +313,5 @@ ptb.hostCmdRead = function (name, offset) {
     return { text: text, done: done };
 };
 
-ptb.version = "0.2.3";
+ptb.version = "0.2.6";
 return ptb.version;

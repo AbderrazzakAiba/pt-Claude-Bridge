@@ -74,7 +74,7 @@ function makePT() {
         removeDevice(n) { if (!devices[n]) { return false; } delete devices[n]; return true; },
     };
     const ipc = {
-        network() { return { getDevice(n) { return devices[n] || null; }, getDeviceCount() { return Object.keys(devices).length; } }; },
+        network() { return { getDevice(n) { return devices[n] || null; }, getDeviceCount() { return Object.keys(devices).length; }, getDeviceAt(i) { return devices[Object.keys(devices)[i]]; } }; },
         appWindow() { return { getActiveWorkspace() { return { getLogicalWorkspace() { return lw; } }; } }; },
     };
     return { ipc, devices, log, makeDevice };
@@ -165,6 +165,58 @@ function load(pt) {
     check("removeLink", ptb.removeLink("R1", "GigabitEthernet0/0").ok === true && pt.log.indexOf("deleteLink GigabitEthernet0/0") >= 0);
     check("removeDevice", ptb.removeDevice("R1").ok === true && !pt.devices.R1);
     check("removeDevice unknown", ptb.removeDevice("R1").ok === false);
+}
+
+// configureIos climbs out of sub-modes like real IOS (PT's enterCommand does not)
+{
+    const pt = makePT(); const ptb = load(pt); const r1 = pt.makeDevice(0, "2911", "R1");
+    let sub = null;  // null = global config
+    r1.enterCommand = function (cmd, mode) {
+        this.entered.push([cmd, mode]);
+        if (cmd === "exit") { sub = null; return { first: 0, second: "\n" }; }
+        if (/^interface /.test(cmd) || /^ip dhcp pool /.test(cmd)) {
+            if (sub) { return { first: 2, second: "\n" }; }      // PT: not valid inside a sub-mode
+            sub = cmd; return { first: 0, second: "\n" };
+        }
+        if (cmd === "nonsense") { return { first: 2, second: "\n" }; }
+        return { first: 0, second: "\n" };
+    };
+    // real PT: the console prompt is stuck on the setup dialog and says nothing about the mode
+    r1.getCommandLine = function () { return { getPrompt() { return "Would you like to enter the initial configuration dialog? [yes/no]: "; } }; };
+    const r = ptb.configureIos([{ device: "R1", lines: [
+        "interface Gi0/0", "no shutdown", "interface Gi0/0.10", "encapsulation dot1Q 10",
+        "ip dhcp pool A", "network 10.0.0.0 255.0.0.0", "ip dhcp pool B", "nonsense"] }]);
+    const errs = r[0].detail.errors.map((e) => e.line);
+    check("ios sub-mode fallback fixes interface/pool lines", errs.length === 1 && errs[0] === "nonsense", r[0].detail);
+    const sent = r1.entered.map((e) => e[0]);
+    check("ios fallback sends exit before retry", sent.indexOf("exit") >= 0 && sent.lastIndexOf("interface Gi0/0.10") > sent.indexOf("exit"), sent);
+}
+
+// a real typo inside a sub-mode: report it and go back into that sub-mode
+{
+    const pt = makePT(); const ptb = load(pt); const r1 = pt.makeDevice(0, "2911", "R1");
+    let sub = null;
+    r1.enterCommand = function (cmd, mode) {
+        this.entered.push([cmd, mode, sub]);
+        if (cmd === "exit") { sub = null; return { first: 0, second: "\n" }; }
+        if (/^interface /.test(cmd)) { if (sub) { return { first: 2, second: "\n" }; } sub = cmd; return { first: 0, second: "\n" }; }
+        if (cmd === "descripton x") { return { first: 2, second: "\n" }; }
+        return { first: 0, second: "\n" };
+    };
+    const r = ptb.configureIos([{ device: "R1", lines: ["interface Gi0/0", "descripton x", "no shutdown"] }]);
+    const errs = r[0].detail.errors.map((e) => e.line);
+    check("typo reported once", errs.length === 1 && errs[0] === "descripton x", r[0].detail);
+    const ns = r1.entered.find((e) => e[0] === "no shutdown");
+    check("typo: back in the interface for the next line", ns && ns[2] === "interface Gi0/0", r1.entered);
+}
+
+// PT adds a Power Distribution Device (type 45) on its own; it does not make a canvas "used"
+{
+    const pt = makePT(); const ptb = load(pt);
+    pt.makeDevice(45, "Power Distribution Device", "Power Distribution Device0");
+    check("labDeviceCount ignores PDD", ptb.labDeviceCount() === 0);
+    pt.makeDevice(0, "2911", "R1");
+    check("labDeviceCount counts real devices", ptb.labDeviceCount() === 1);
 }
 
 if (failures) { process.exit(1); }
