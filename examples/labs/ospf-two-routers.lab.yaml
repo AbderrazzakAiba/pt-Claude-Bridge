@@ -1,0 +1,53 @@
+# Two sites joined by a serial WAN link, OSPF area 0.
+lab: OSPF two routers
+mode: new
+
+devices:
+  - {name: R1, model: "2911", x: 250, y: 100, modules: [{slot: "0/0", model: HWIC-2T}]}
+  - {name: R2, model: "2911", x: 550, y: 100, modules: [{slot: "0/0", model: HWIC-2T}]}
+  - {name: S1, model: 2960-24TT, x: 250, y: 250}
+  - {name: S2, model: 2960-24TT, x: 550, y: 250}
+  - {name: PC1, model: PC-PT, x: 250, y: 400}
+  - {name: PC2, model: PC-PT, x: 550, y: 400}
+
+links:
+  - {a: R1:Serial0/0/0, b: R2:Serial0/0/0, cable: serial}
+  - {a: R1:GigabitEthernet0/0, b: S1:GigabitEthernet0/1}
+  - {a: R2:GigabitEthernet0/0, b: S2:GigabitEthernet0/1}
+  - {a: S1:FastEthernet0/1, b: PC1:FastEthernet0}
+  - {a: S2:FastEthernet0/1, b: PC2:FastEthernet0}
+
+ios:
+  R1: |
+    hostname R1
+    no ip domain-lookup
+    interface GigabitEthernet0/0
+     ip address 192.168.1.1 255.255.255.0
+     no shutdown
+    interface Serial0/0/0
+     ip address 10.0.0.1 255.255.255.252
+     clock rate 64000
+     no shutdown
+    router ospf 1
+     router-id 1.1.1.1
+     network 192.168.1.0 0.0.0.255 area 0
+     network 10.0.0.0 0.0.0.3 area 0
+     passive-interface GigabitEthernet0/0
+  R2: |
+    hostname R2
+    no ip domain-lookup
+    interface GigabitEthernet0/0
+     ip address 192.168.2.1 255.255.255.0
+     no shutdown
+    interface Serial0/0/0
+     ip address 10.0.0.2 255.255.255.252
+     no shutdown
+    router ospf 1
+     router-id 2.2.2.2
+     network 192.168.2.0 0.0.0.255 area 0
+     network 10.0.0.0 0.0.0.3 area 0
+     passive-interface GigabitEthernet0/0
+
+hosts:
+  PC1: {ip: 192.168.1.10/24, gateway: 192.168.1.1}
+  PC2: {ip: 192.168.2.10/24, gateway: 192.168.2.1}

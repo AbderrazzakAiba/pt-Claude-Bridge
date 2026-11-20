@@ -1,0 +1,68 @@
+# Two VLANs on one switch, routed by R1 (router-on-a-stick), DHCP from R1.
+# Lab passwords are placeholders: change them outside a lab.
+lab: VLAN router-on-a-stick
+mode: new
+
+devices:
+  - {name: R1, model: "2911", x: 400, y: 100}
+  - {name: S1, model: 2960-24TT, x: 400, y: 250}
+  - {name: PC1, model: PC-PT, x: 200, y: 400}
+  - {name: PC2, model: PC-PT, x: 320, y: 400}
+  - {name: PC3, model: PC-PT, x: 480, y: 400}
+  - {name: PC4, model: PC-PT, x: 600, y: 400}
+
+links:
+  - {a: R1:GigabitEthernet0/0, b: S1:GigabitEthernet0/1, cable: straight}
+  - {a: S1:FastEthernet0/1, b: PC1:FastEthernet0}
+  - {a: S1:FastEthernet0/2, b: PC2:FastEthernet0}
+  - {a: S1:FastEthernet0/11, b: PC3:FastEthernet0}
+  - {a: S1:FastEthernet0/12, b: PC4:FastEthernet0}
+
+ios:
+  R1: |
+    hostname R1
+    no ip domain-lookup
+    enable secret class
+    service password-encryption
+    banner motd #Authorized access only#
+    interface GigabitEthernet0/0
+     no shutdown
+    interface GigabitEthernet0/0.10
+     encapsulation dot1Q 10
+     ip address 192.168.10.1 255.255.255.0
+    interface GigabitEthernet0/0.20
+     encapsulation dot1Q 20
+     ip address 192.168.20.1 255.255.255.0
+    exit
+    ip dhcp excluded-address 192.168.10.1 192.168.10.10
+    ip dhcp excluded-address 192.168.20.1 192.168.20.10
+    ip dhcp pool VLAN10
+     network 192.168.10.0 255.255.255.0
+     default-router 192.168.10.1
+    ip dhcp pool VLAN20
+     network 192.168.20.0 255.255.255.0
+     default-router 192.168.20.1
+  S1: |
+    hostname S1
+    no ip domain-lookup
+    enable secret class
+    service password-encryption
+    vlan 10
+     name SALES
+    vlan 20
+     name IT
+    exit
+    interface range FastEthernet0/1 - 10
+     switchport mode access
+     switchport access vlan 10
+    interface range FastEthernet0/11 - 20
+     switchport mode access
+     switchport access vlan 20
+    interface GigabitEthernet0/1
+     switchport mode trunk
+
+hosts:
+  PC1: {dhcp: true}
+  PC2: {dhcp: true}
+  PC3: {dhcp: true}
+  PC4: {dhcp: true}
