@@ -1,0 +1,206 @@
+# Smart City & Smart Grid (Intero TP, Networks for IoT, M2 IoT & Cyber Security, El Oued)
+# Design: acceptance/smart-city-grid.design.md. Build into an EMPTY Packet Tracer 9 file, save it,
+# then run pt_lab_patch (IPv6 EUI-64 hosts, IoT service/accounts, registrations, ISP clouds).
+lab: Smart City and Smart Grid
+mode: new
+
+devices:
+  # --- Control network (2001:DB8:F1::/64) ---
+  - {name: Core-R, model: "2911", x: 700, y: 140}
+  - {name: Ctrl-SW, model: 3650-24PS, x: 700, y: 280, modules: [{slot: "2/4", model: AC-POWER-SUPPLY}]}
+  - {name: City-IoT-Server, model: Server-PT, x: 520, y: 260, modules: [{slot: "0", model: PT-HOST-NM-1CGE}]}
+  - {name: Grid-IoT-Server, model: Server-PT, x: 880, y: 260, modules: [{slot: "0", model: PT-HOST-NM-1CGE}]}
+  - {name: Admin-PC, model: PC-PT, x: 620, y: 400, modules: [{slot: "0", model: PT-HOST-NM-1CGE}]}
+  - {name: Laptop, model: Laptop-PT, x: 780, y: 400, modules: [{slot: "0", model: PT-LAPTOP-NM-1CGE}]}
+
+  # --- ISP clouds (Cloud-PT + cable modem: Cloud-PT cannot bridge Ethernet to Ethernet) ---
+  - {name: ISP-City, model: Cloud-PT, x: 430, y: 60, modules: [{slot: "8", model: PT-CLOUD-NM-1CGE}]}
+  - {name: CM-City, model: Cable-Modem-PT, x: 570, y: 60}
+  - {name: ISP-Grid, model: Cloud-PT, x: 970, y: 60, modules: [{slot: "8", model: PT-CLOUD-NM-1CGE}]}
+  - {name: CM-Grid, model: Cable-Modem-PT, x: 830, y: 60}
+
+  # --- Smart City network (2001:DB8:C1::/64) ---
+  - {name: City-R, model: "2911", x: 250, y: 140}
+  - {name: City-SW, model: 3650-24PS, x: 250, y: 280, modules: [{slot: "2/4", model: AC-POWER-SUPPLY}]}
+  - {name: Parking-MCU, model: MCU-PT, x: 110, y: 420, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Metal-Sensor-1, model: Metal Sensor, x: 40, y: 560}
+  - {name: Metal-Sensor-2, model: Metal Sensor, x: 160, y: 560}
+  - {name: Parking-LED-1, model: RGB LED, x: 40, y: 690}
+  - {name: Parking-LED-2, model: RGB LED, x: 160, y: 690}
+  - {name: Old-Car, model: Old Car, x: 42, y: 562, properties: {ALLOY: "80"}}
+  - {name: Traffic-SBC, model: SBC-PT, x: 300, y: 420, modules: [{slot: "3", model: PT-IOT-NM-1CGE}]}
+  - {name: Webcam, model: Webcam, x: 420, y: 420}
+  - {name: Photo-Sensor, model: Photo Sensor, x: 300, y: 560}
+  - {name: Street-Light, model: Light, x: 420, y: 560, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+
+  # --- Smart Grid network (2001:DB8:A1::/64) ---
+  - {name: Grid-R, model: "2911", x: 1150, y: 140}
+  - {name: Grid-SW, model: 3650-24PS, x: 1150, y: 280, modules: [{slot: "2/4", model: AC-POWER-SUPPLY}]}
+  - {name: Grid-MCU, model: MCU-PT, x: 1150, y: 420, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Solar-Panel, model: Solar Panel, x: 960, y: 560, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Solar-Meter, model: Power Meter, x: 1060, y: 560, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Wind-Meter, model: Power Meter, x: 1240, y: 560, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Wind-Turbine, model: Wind Turbine, x: 1340, y: 560, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+  - {name: Battery, model: Battery, x: 1150, y: 690, modules: [{slot: "0", model: PT-IOT-NM-1CGE}]}
+
+links:
+  # control network
+  - {a: Core-R:GigabitEthernet0/2, b: Ctrl-SW:GigabitEthernet1/0/1}
+  - {a: City-IoT-Server:GigabitEthernet0, b: Ctrl-SW:GigabitEthernet1/0/2}
+  - {a: Grid-IoT-Server:GigabitEthernet0, b: Ctrl-SW:GigabitEthernet1/0/3}
+  - {a: Admin-PC:GigabitEthernet0, b: Ctrl-SW:GigabitEthernet1/0/4}
+  - {a: Laptop:GigabitEthernet0, b: Ctrl-SW:GigabitEthernet1/0/5}
+  # city <-> control through ISP-City
+  - {a: City-R:GigabitEthernet0/1, b: ISP-City:GigabitEthernet8}
+  - {a: ISP-City:Coaxial7, b: CM-City:Port 0, cable: coaxial}
+  - {a: CM-City:Port 1, b: Core-R:GigabitEthernet0/0}
+  # grid <-> control through ISP-Grid
+  - {a: Grid-R:GigabitEthernet0/1, b: ISP-Grid:GigabitEthernet8}
+  - {a: ISP-Grid:Coaxial7, b: CM-Grid:Port 0, cable: coaxial}
+  - {a: CM-Grid:Port 1, b: Core-R:GigabitEthernet0/1}
+  # smart city LAN
+  - {a: City-R:GigabitEthernet0/0, b: City-SW:GigabitEthernet1/0/1}
+  - {a: Parking-MCU:GigabitEthernet0, b: City-SW:GigabitEthernet1/0/2}
+  - {a: Traffic-SBC:GigabitEthernet3, b: City-SW:GigabitEthernet1/0/3}
+  - {a: Webcam:GigabitEthernet3, b: City-SW:GigabitEthernet1/0/4}
+  - {a: Street-Light:GigabitEthernet0, b: City-SW:GigabitEthernet1/0/5}
+  # smart grid LAN
+  - {a: Grid-R:GigabitEthernet0/0, b: Grid-SW:GigabitEthernet1/0/1}
+  - {a: Grid-MCU:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/2}
+  - {a: Solar-Panel:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/3}
+  - {a: Solar-Meter:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/4}
+  - {a: Wind-Meter:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/5}
+  - {a: Wind-Turbine:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/6}
+  - {a: Battery:GigabitEthernet0, b: Grid-SW:GigabitEthernet1/0/7}
+  # IoT wiring (custom I/O)
+  - {a: Metal-Sensor-1:A0, b: Parking-MCU:A0, cable: custom_io}
+  - {a: Metal-Sensor-2:A0, b: Parking-MCU:A1, cable: custom_io}
+  - {a: Parking-MCU:D0, b: Parking-LED-1:A0, cable: custom_io}
+  - {a: Parking-MCU:D1, b: Parking-LED-1:A1, cable: custom_io}
+  - {a: Parking-MCU:D2, b: Parking-LED-2:A0, cable: custom_io}
+  - {a: Parking-MCU:D3, b: Parking-LED-2:A1, cable: custom_io}
+  - {a: Traffic-SBC:D0, b: Webcam:D0, cable: custom_io}
+  - {a: Photo-Sensor:D0, b: Traffic-SBC:D1, cable: custom_io}
+  - {a: Traffic-SBC:D2, b: Street-Light:D0, cable: custom_io}
+  - {a: Solar-Panel:D0, b: Solar-Meter:D0, cable: custom_io}
+  - {a: Wind-Turbine:D0, b: Wind-Meter:D0, cable: custom_io}
+  - {a: Solar-Meter:D1, b: Grid-MCU:A0, cable: custom_io}
+  - {a: Wind-Meter:D1, b: Grid-MCU:A1, cable: custom_io}
+  - {a: Grid-MCU:D0, b: Battery:D0, cable: custom_io}
+
+ios:
+  Core-R: |
+    hostname Core-R
+    no ip domain-lookup
+    ipv6 unicast-routing
+    ipv6 router ospf 1
+     router-id 3.3.3.3
+    interface GigabitEthernet0/0
+     description ISP-City link
+     ipv6 address 2001:DB8:E1::/64 eui-64
+     ipv6 address FE80::2 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+    interface GigabitEthernet0/1
+     description ISP-Grid link
+     ipv6 address 2001:DB8:E2::/64 eui-64
+     ipv6 address FE80::2 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+    interface GigabitEthernet0/2
+     description Control network
+     ipv6 address 2001:DB8:F1::/64 eui-64
+     ipv6 address FE80::1 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+  City-R: |
+    hostname City-R
+    no ip domain-lookup
+    ipv6 unicast-routing
+    ipv6 router ospf 1
+     router-id 1.1.1.1
+    interface GigabitEthernet0/0
+     description Smart City LAN
+     ipv6 address 2001:DB8:C1::/64 eui-64
+     ipv6 address FE80::1 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+    interface GigabitEthernet0/1
+     description ISP-City link
+     ipv6 address 2001:DB8:E1::/64 eui-64
+     ipv6 address FE80::1 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+  Grid-R: |
+    hostname Grid-R
+    no ip domain-lookup
+    ipv6 unicast-routing
+    ipv6 router ospf 1
+     router-id 2.2.2.2
+    interface GigabitEthernet0/0
+     description Smart Grid LAN
+     ipv6 address 2001:DB8:A1::/64 eui-64
+     ipv6 address FE80::1 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+    interface GigabitEthernet0/1
+     description ISP-Grid link
+     ipv6 address 2001:DB8:E2::/64 eui-64
+     ipv6 address FE80::1 link-local
+     ipv6 ospf 1 area 0
+     no shutdown
+  City-SW: |
+    hostname City-SW
+  Grid-SW: |
+    hostname Grid-SW
+  Ctrl-SW: |
+    hostname Ctrl-SW
+
+hosts:
+  # EUI-64: address = prefix + interface id built from each port's MAC (written by pt_lab_patch)
+  City-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
+  Grid-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
+  Admin-PC: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
+  Laptop: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
+  Parking-MCU: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
+  Traffic-SBC: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
+  Webcam: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
+  Street-Light: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
+  Grid-MCU: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  Solar-Panel: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  Solar-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  Wind-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  Wind-Turbine: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  Battery: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+
+servers:
+  # lab accounts (placeholders for this TP, not real credentials)
+  City-IoT-Server: {iot: {user: city-admin, password: City.IoT.2026}}
+  Grid-IoT-Server: {iot: {user: grid-admin, password: Grid.IoT.2026}}
+
+iot:
+  Parking-MCU: {server: City-IoT-Server, user: city-admin, password: City.IoT.2026}
+  Traffic-SBC: {server: City-IoT-Server, user: city-admin, password: City.IoT.2026}
+  Webcam: {server: City-IoT-Server, user: city-admin, password: City.IoT.2026}
+  Street-Light: {server: City-IoT-Server, user: city-admin, password: City.IoT.2026}
+  Grid-MCU: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+  Solar-Panel: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+  Solar-Meter: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+  Wind-Meter: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+  Wind-Turbine: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+  Battery: {server: Grid-IoT-Server, user: grid-admin, password: Grid.IoT.2026}
+
+clouds:
+  ISP-City: {connections: [[Coaxial7, GigabitEthernet8]]}
+  ISP-Grid: {connections: [[Coaxial7, GigabitEthernet8]]}
+
+programs:
+  Parking-MCU: {project: Parking, files: {main.py: {file: scripts/parking.py}}}
+  Traffic-SBC: {project: Traffic, files: {main.py: {file: scripts/traffic.py}}}
+  Grid-MCU: {project: Grid, files: {main.py: {file: scripts/grid.py}}}
+
+manual_steps:
+  - "Save the built file (File > Save As), run pt_lab_patch on it, then open the .patched.pkt"
+  - "In the patched file, start the three controller programs if they are not running (MCU/SBC > Programming > Run)"
+  - "From Admin-PC or Laptop: Desktop > Web Browser > http://[City-IoT-Server IPv6] (city-admin) and http://[Grid-IoT-Server IPv6] (grid-admin)"
+  - "Wind Turbine output depends on the Environment's Wind Speed (0 by default): raise it to see the grid switch to wind"
