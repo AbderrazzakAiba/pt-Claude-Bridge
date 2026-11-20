@@ -28,10 +28,15 @@ Design: `docs/design/2026-11-20-pt-claude-bridge-design.md`.
 
 The window is yellow ("Waiting for the bridge") until Claude calls a tool, then green.
 
-## Tools (phase 1)
+## Tools
 
 | Tool | What it does |
 |---|---|
+| `pt_lab_validate` | Check a `lab.yaml` (path or YAML text); models checked against PT's own catalog |
+| `pt_lab_build` | Build a `lab.yaml` into PT; per-step / per-item report; long builds continue in the background |
+| `pt_lab_status` / `pt_lab_cancel` | Follow or stop a background build |
+| `pt_cli` | Run IOS commands (routers/switches/ASA) or Command Prompt commands (PCs: ipconfig, ping) and get the output |
+| `pt_remove` | Remove a device, or the cable on `device:port` |
 | `pt_status` | Connection, role (owner/forwarder), runtime version check, device count |
 | `pt_read_network` | Devices (name, model, PT type id, position, ports with IP/mask/link) and cable links |
 | `pt_inspect` | Methods of a PT object, read-only getter paths like `ipc.network().getDevice('MCU0')` |
@@ -44,9 +49,25 @@ The window is yellow ("Waiting for the bridge") until Claude calls a tool, then 
 - Least-privilege PT extension (no *File Operations* privilege).
 - `pt_eval` disabled by default.
 
-## Known limits (phase 1)
+## lab.yaml (phase 2)
 
-- `pt_read_network` lists cable links only; wireless associations come in phase 3.
+See `examples/labs/`. Sections: `lab`, `mode` (`new` = empty canvas required, `apply` = add what is
+missing and re-send IOS/hosts), `devices` (name, model, x, y, modules), `links` (`a`/`b` as
+`Device:Interface`, `cable`: straight, cross, serial, fiber, console, custom_io, …), `ios`
+(device → config text), `hosts` (`ip: a.b.c.d/nn`, `gateway`, `dns`, or `dhcp: true`).
+Build order: devices → modules → links → ios → hosts. A failing item never stops the others;
+a failed step is never retried automatically.
+
+PT 9 quirks handled: IOS errors come back as status codes (1 ambiguous, 2 invalid,
+3 incomplete); PT does not leave IOS sub-modes by itself (tracked by the runtime); PT adds a
+`Power Distribution Device` on its own (ignored by the empty-canvas check).
+
+The `ptb` JavaScript runtime (`src/ptbridge/runtime/ptb.js`) is installed into PT by the server,
+so runtime changes never need a `.pts` rebuild.
+
+## Known limits
+
+- `pt_read_network` lists cable links only; wireless, IoT programs, servers come in phase 3.
 - The extension talks to port 54321; changing `PTB_PORT` also needs `CB_URL` in
   `extension/interface/interface.js` and a rebuilt `.pts`.
 
