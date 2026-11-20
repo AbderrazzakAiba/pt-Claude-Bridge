@@ -96,23 +96,6 @@ def _iot_client(block: str, address: str, user: str, password: str) -> str:
     return block2
 
 
-def _add_custom_io(xml: str, a_ref: str, a_port: str, b_ref: str, b_port: str) -> tuple[str, bool]:
-    for f, fp, t, tp in ((a_ref, a_port, b_ref, b_port), (b_ref, b_port, a_ref, a_port)):
-        if re.search(rf"<TYPE>eCustomIOLink</TYPE>\s*<CABLE>.*?<FROM>{f}</FROM>\s*<PORT>{fp}</PORT>\s*<TO>{t}</TO>\s*<PORT>{tp}</PORT>",
-                     xml, re.S):
-            return xml, False
-    link = (f"<LINK>\n    <TYPE>eCustomIOLink</TYPE>\n    <CABLE>\n     <LENGTH>50</LENGTH>\n"
-            f"     <FROM>{a_ref}</FROM>\n     <PORT>{a_port}</PORT>\n     <TO>{b_ref}</TO>\n     <PORT>{b_port}</PORT>\n"
-            f"     <GEO_VIEW_COLOR>#000000</GEO_VIEW_COLOR>\n     <IS_MANAGED_IN_RACK_VIEW>false</IS_MANAGED_IN_RACK_VIEW>\n"
-            f"    </CABLE>\n   </LINK>\n  ")
-    if "<LINKS/>" in xml:
-        return xml.replace("<LINKS/>", f"<LINKS>\n   {link}</LINKS>", 1), True
-    i = xml.find("</LINKS>")
-    if i < 0:
-        raise PatchError("<LINKS> not found")
-    return xml[:i] + link + xml[i:], True
-
-
 def _cloud_connection(block: str, a: str, b: str) -> tuple[str, bool]:
     """Cloud-PT: link a Coaxial (Cable) or Modem (DSL) port to an Ethernet port."""
     side = {p: p.startswith(("Coaxial", "Modem")) for p in (a, b)}
@@ -178,16 +161,6 @@ def apply_patches(xml: str, lab: Lab, macs: dict[str, str]) -> tuple[str, list[s
             raise PatchError(f"iot: {name} registers on {reg.server}, which has no address in hosts")
         edit(name, lambda b: _iot_client(b, addr, reg.user, reg.password))
         changes.append(f"{name}: registered on {reg.server} ({addr})")
-
-    for link in lab.links:
-        if link.cable != "custom_io":
-            continue
-        (a, ap), (b, bp) = link.ends()
-        a_ref = _ref_id(xml[slice(*find_device(xml, a))])
-        b_ref = _ref_id(xml[slice(*find_device(xml, b))])
-        xml, added = _add_custom_io(xml, a_ref, ap, b_ref, bp)
-        if added:
-            changes.append(f"custom I/O {a}:{ap} - {b}:{bp}")
 
     for name, cloud in lab.clouds.items():
         for a, b in cloud.connections:

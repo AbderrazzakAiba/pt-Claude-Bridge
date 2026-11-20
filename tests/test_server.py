@@ -320,7 +320,7 @@ def test_lab_patch_writes_new_copy_and_keeps_original(tmp_path, lab_client):
     out = pt_lab_patch(LAB, str(src))
     assert out["patched_path"].endswith("lab.patched.pkt") and src.read_bytes() == before
     xml = decrypt_pkt(open(out["patched_path"], "rb").read()).decode("utf-8")
-    assert "<CLIENT_MODE>REMOTE_SERVER</CLIENT_MODE>" in xml and "eCustomIOLink" in xml
+    assert "<CLIENT_MODE>REMOTE_SERVER</CLIENT_MODE>" in xml
     assert any("registered on SRV" in c for c in out["changes"])
 
 

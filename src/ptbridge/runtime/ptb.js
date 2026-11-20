@@ -137,6 +137,21 @@ function each(items, label, fn) {
     return results;
 }
 
+// MCU-PT (36) and SBC-PT (37) created through ipc get empty I/O slots, so they have no D0..D5 /
+// A0..A3 connectors and custom I/O links fail. PT's GUI fills them with PT-IOT-CUSTOM-IO
+// modules; device.addModule("1/<i>", 26, model) does the same (found live, PT 9.0.1).
+var IO_BOARDS = { 36: 1, 37: 1 };
+var CUSTOM_IO_TYPE = 26;
+
+function fillCustomIo(d) {
+    var wasOn = attempt(function () { return d.getPower(); }, true);
+    d.setPower(false);
+    for (var i = 0; i < 10; i++) {
+        attempt(function () { return d.addModule("1/" + i, CUSTOM_IO_TYPE, "PT-IOT-CUSTOM-IO"); }, false);
+    }
+    if (wasOn) { d.setPower(true); }
+}
+
 ptb.addDevices = function (items) {
     return each(items, function (it) { return it.name; }, function (it) {
         if (ipc.network().getDevice(it.name)) { return { ok: false, error: "a device named '" + it.name + "' already exists" }; }
@@ -145,6 +160,7 @@ ptb.addDevices = function (items) {
         var d = device(orig);
         d.setName(it.name);
         if (BOOTS[it.type]) { d.skipBoot(); }
+        if (IO_BOARDS[it.type]) { fillCustomIo(d); }
         return { ok: true };
     });
 };
@@ -378,5 +394,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.2";
+ptb.version = "0.3.3";
 return ptb.version;

@@ -264,6 +264,16 @@ function modalRouter(pt) {
     check("addModules falls back to root addModuleAt", r[0].ok && added.length === 1 && added[0][0] === "PT-IOT-NM-1CGE" && added[0][1] === 0, { r, added });
 }
 
+// MCU-PT / SBC-PT created through ipc have empty I/O slots: fill them like PT's GUI does
+{
+    const pt = makePT(); const ptb = load(pt);
+    const r = ptb.addDevices([{ name: "MCU", model: "MCU-PT", type: 36, x: 0, y: 0 }, { name: "PC9", model: "PC-PT", type: 8, x: 0, y: 0 }]);
+    const mcu = pt.devices.MCU;
+    const io = mcu.modules.filter((m) => m[2] === "PT-IOT-CUSTOM-IO").map((m) => m[0]);
+    check("MCU gets custom I/O in 1/0..1/9", r[0].ok && io.length === 10 && io[0] === "1/0" && io[9] === "1/9", mcu.modules);
+    check("PC gets no custom I/O", pt.devices.PC9.modules.length === 0, pt.devices.PC9.modules);
+}
+
 // PT adds a Power Distribution Device (type 45) on its own; it does not make a canvas "used"
 {
     const pt = makePT(); const ptb = load(pt);

@@ -85,13 +85,13 @@ def test_ios_drops_comments_and_mode_entry_lines():
     assert ios["lines"] == ["hostname R1", "end"]
 
 
-def test_custom_io_links_and_ipv6_only_hosts_go_to_patch_stage():
+def test_custom_io_links_built_live_ipv6_only_hosts_go_to_patch_stage():
     lab = load_spec("lab: t\ndevices:\n  - {name: R1, model: '2911'}\n  - {name: PC1, model: PC-PT}\n"
                     "  - {name: PC2, model: PC-PT}\nlinks:\n  - {a: PC1:D0, b: PC2:D0, cable: custom_io}\n"
                     "  - {a: R1:GigabitEthernet0/0, b: PC1:FastEthernet0}\nhosts:\n"
                     "  PC1: {ipv6: {prefix: '2001:db8::/64', gateway: 'fe80::1'}}\n  PC2: {ip: 10.0.0.2/24}\n")
     steps = {s.name: s for s in plan_build(lab, CAT)}
-    assert len(steps["links"].items) == 1 and steps["links"].items[0]["a_dev"] == "R1"
+    assert len(steps["links"].items) == 2 and {i["type"] for i in steps["links"].items} == {8114, 8100}
     assert [h["device"] for h in steps["hosts"].items] == ["PC2"]
 
 

@@ -11,7 +11,7 @@ STEP_FUNCS: dict[str, str] = {
     "devices": "addDevices", "modules": "addModules", "links": "addLinks",
     "ios": "configureIos", "hosts": "configureHosts", "programs": "writePrograms",
 }
-# custom I/O links and IPv6 host addresses cannot be set through PT's ipc API:
+# IPv6 host addresses cannot be set through PT's ipc API:
 # they are written into the saved .pkt by ptbridge.patch (pt_lab_patch).
 
 
@@ -70,7 +70,7 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
             {"a_dev": a[0], "a_port": a[1], "b_dev": b[0], "b_port": b[1], "type": LINK_TYPES[link.cable]}
             for link in lab.links
             for a, b in [link.ends()]
-            if link.cable != "custom_io" and frozenset({link.a, link.b}) not in existing.links
+            if frozenset({link.a, link.b}) not in existing.links
         ],
         "ios": [
             {"device": dev, "lines": _ios_lines(text)}

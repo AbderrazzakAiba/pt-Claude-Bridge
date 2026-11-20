@@ -84,18 +84,10 @@ def test_iot_registration_uses_server_ipv6():
     assert "<USERNAME>admin</USERNAME>" in mcu
 
 
-def test_custom_io_link_added_with_refs():
-    xml = patched()[0]
-    links = xml[xml.index("<LINKS>"):xml.index("</LINKS>")]
-    assert "<TYPE>eCustomIOLink</TYPE>" in links
-    assert "<FROM>save-ref-id:222</FROM>" in links and "<TO>save-ref-id:333</TO>" in links
-    assert links.count("<PORT>D0</PORT>") == 2
-
-
 def test_patching_twice_is_stable():
     once = patched()[0]
     twice = apply_patches(once, load_spec(LAB), MACS)[0]
-    assert twice.count("<USER>") == 1 and twice.count("eCustomIOLink") == 1
+    assert twice.count("<USER>") == 1 and "eCustomIOLink" not in twice  # custom I/O is built live, not patched
     assert twice.count("<IPV6_ADDRESS>") == once.count("<IPV6_ADDRESS>")
 
 
