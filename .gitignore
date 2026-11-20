@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.token
+token
+spike/*.out
+spike/*.json
+spike/bootstrap.txt
+.superpowers/
