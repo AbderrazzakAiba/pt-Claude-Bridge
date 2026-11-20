@@ -1,0 +1,100 @@
+"""MCP server: tools that let Claude inspect and drive Packet Tracer 9."""
+import os
+import re
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from ptbridge.config import RUNTIME_VERSION
+from ptbridge.client import PortInUseError, PTClient
+
+mcp = MCPServer("packet-tracer")
+
+# ipc, then a chain of root accessors or getter calls with string/number literal args.
+_ARG = r"\s*(?:'[^'\\]*'|\d+)\s*"
+INSPECT_PATH_RE = re.compile(
+    r"^ipc(?:\.(?:network|appWindow|simulation|systemFileManager)\(\)"
+    rf"|\.get\w*\((?:{_ARG}(?:,{_ARG})*)?\))*$"
+)
+NOT_CONNECTED_HINT = (
+    "Packet Tracer is not connected. Open PT, then Extensions > Claude Bridge, "
+    "and make sure the window shows 'Connected'."
+)
+
+_client = None
+
+
+def set_client(client) -> None:
+    """Test hook: inject a client (or None to reset)."""
+    global _client
+    _client = client
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        try:
+            _client = PTClient()
+        except PortInUseError as e:
+            raise ToolError(str(e)) from e
+    return _client
+
+
+def _run(code: str, timeout: float = 30.0):
+    result = _get_client().run(code, timeout)
+    if not result.get("ok"):
+        line = result.get("line")
+        where = f" (line {line})" if line else ""
+        raise ToolError(f"Packet Tracer error{where}: {result.get('error', 'unknown error')}")
+    return result.get("value")
+
+
+@mcp.tool()
+def pt_status() -> dict:
+    """Bridge and Packet Tracer connection status, runtime version, device count."""
+    s = dict(_get_client().status())
+    s["expected_runtime"] = RUNTIME_VERSION
+    s["runtime_ok"] = s.get("runtime_version") == RUNTIME_VERSION
+    if s.get("connected"):
+        s["device_count"] = _run("return ipc.network().getDeviceCount();", timeout=10)
+    else:
+        s["hint"] = NOT_CONNECTED_HINT
+    return s
+
+
+@mcp.tool()
+def pt_inspect(path: str) -> dict:
+    """List the methods of a PT ipc object (read-only discovery).
+
+    `path` is a getter chain such as
+    ipc.network().getDevice('MCU0').getProcess('FileManager').
+    Only ipc, network()/appWindow()/simulation()/systemFileManager() and get*() calls
+    with string or number literal arguments are allowed.
+    """
+    if not INSPECT_PATH_RE.match(path):
+        raise ToolError(
+            "Invalid path. Use a getter chain starting with ipc, e.g. "
+            "ipc.network().getDevice('R1').getPortAt(0) (only get* methods, literal args)."
+        )
+    return {"path": path, "methods": _run(f"return ptb.methods({path});")}
+
+
+@mcp.tool()
+def pt_eval(code: str, timeout: float = 30) -> dict:
+    """Run raw JavaScript in PT's Script Engine (function body; use `return`).
+
+    Disabled unless the MCP server runs with PTB_ALLOW_EVAL=1.
+    """
+    if os.environ.get("PTB_ALLOW_EVAL") != "1":
+        raise ToolError("pt_eval is disabled. Set PTB_ALLOW_EVAL=1 in the MCP server env to enable.")
+    return {"value": _run(code, timeout)}
+
+
+@mcp.tool()
+def pt_read_network() -> dict:
+    """All devices (name, model, type, position, ports with IP/mask/link) and links."""
+    return _run("return ptb.readNetwork();", timeout=60)
+
+
+def main() -> None:
+    mcp.run()

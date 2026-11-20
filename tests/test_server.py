@@ -1,0 +1,98 @@
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from ptbridge import server
+from ptbridge.server import pt_eval, pt_inspect, pt_read_network, pt_status
+
+
+class FakeClient:
+    def __init__(self, version="0.1.0", connected=True, results=None):
+        self.version, self.connected = version, connected
+        self.results = results or {}
+        self.codes = []
+
+    def run(self, code, timeout=30.0):
+        self.codes.append(code)
+        for key, result in self.results.items():
+            if key in code:
+                return result
+        return {"ok": True, "value": 26}
+
+    def status(self):
+        return {"connected": self.connected, "queue": 0, "last_poll_age": 1.0,
+                "runtime_version": self.version, "role": "owner"}
+
+
+@pytest.fixture
+def fake_client():
+    c = FakeClient()
+    server.set_client(c)
+    yield c
+    server.set_client(None)
+
+
+def test_eval_disabled_by_default(monkeypatch, fake_client):
+    monkeypatch.delenv("PTB_ALLOW_EVAL", raising=False)
+    with pytest.raises(ToolError, match="PTB_ALLOW_EVAL"):
+        pt_eval("return 1;")
+    assert fake_client.codes == []
+
+
+def test_eval_error_is_reported(monkeypatch, fake_client):
+    monkeypatch.setenv("PTB_ALLOW_EVAL", "1")
+    fake_client.results = {"nope": {"ok": False, "error": "ReferenceError: nope is not defined", "line": 1}}
+    with pytest.raises(ToolError, match="ReferenceError"):
+        pt_eval("nope();")
+
+
+def test_eval_returns_value(monkeypatch, fake_client):
+    monkeypatch.setenv("PTB_ALLOW_EVAL", "1")
+    assert pt_eval("return 26;") == {"value": 26}
+
+
+@pytest.mark.parametrize("path", [
+    "ipc.network().getDevice('MCU0')",
+    "ipc.network().getDevice('R1').getProcess('FileManager').getFileSystem('Dev:')",
+    "ipc.network().getDeviceAt(3).getPortAt(0)",
+    "ipc",
+])
+def test_inspect_accepts_getter_chains(path, fake_client):
+    fake_client.results = {"ptb.methods": {"ok": True, "value": ["getName"]}}
+    out = pt_inspect(path)
+    assert out == {"path": path, "methods": ["getName"]}
+    assert fake_client.codes[-1] == f"return ptb.methods({path});"
+
+
+@pytest.mark.parametrize("path", [
+    "ipc.network().getDevice('R1').setPower(false)",
+    "ipc.network().getDevice('x');alert(1)",
+    "ipc.network().getDevice('a\\')+x+(\\'')",
+    "window.webview",
+    "ipc.network().removeDevice('R1')",
+])
+def test_inspect_rejects_non_getters(path, fake_client):
+    with pytest.raises(ToolError):
+        pt_inspect(path)
+    assert fake_client.codes == []
+
+
+def test_status_flags_runtime_mismatch(fake_client):
+    fake_client.version = "0.0.9"
+    s = pt_status()
+    assert s["runtime_ok"] is False and s["expected_runtime"] == "0.1.0"
+
+
+def test_status_connected_reports_device_count(fake_client):
+    s = pt_status()
+    assert s["runtime_ok"] is True and s["device_count"] == 26 and "hint" not in s
+
+
+def test_status_disconnected_gives_hint(fake_client):
+    fake_client.connected = False
+    s = pt_status()
+    assert "Claude Bridge" in s["hint"] and fake_client.codes == []
+
+
+def test_read_network_calls_runtime(fake_client):
+    fake_client.results = {"ptb.readNetwork": {"ok": True, "value": {"devices": [], "links": []}}}
+    assert pt_read_network() == {"devices": [], "links": []}

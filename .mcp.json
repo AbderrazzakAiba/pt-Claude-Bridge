@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "packet-tracer": {
+      "command": "D:\\pt-Claude-Bridge\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "ptbridge"],
+      "env": {}
+    }
+  }
+}
