@@ -12,8 +12,9 @@ def port() -> int:
 
 
 def data_dir() -> Path:
-    base = os.environ.get("APPDATA")
-    d = Path(base) / "pt-claude-bridge" if base else Path.home() / ".pt-claude-bridge"
+    # Not %APPDATA%: MSIX-packaged apps (Claude desktop) get AppData writes redirected
+    # into their package folder, so other processes would see a different token.
+    d = Path.home() / ".pt-claude-bridge"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
