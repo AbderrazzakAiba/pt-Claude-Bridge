@@ -33,6 +33,12 @@ class Device(_Strict):
     x: int = 0
     y: int = 0
     modules: list[Module] = []
+    properties: dict[str, str] = {}  # custom variables read by device scripts (getDeviceProperty)
+
+    @field_validator("properties", mode="before")
+    @classmethod
+    def _props_as_text(cls, v):
+        return {str(k): str(val) for k, val in (v or {}).items()}
 
 
 class Link(_Strict):

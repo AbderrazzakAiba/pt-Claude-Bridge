@@ -12,6 +12,7 @@ function check(name, cond, info) {
 function makePT() {
     const log = [];
     const devices = {};
+    const hooks = {};
     let counter = 0;
     const PORTS = { 0: ["GigabitEthernet0/0", "GigabitEthernet0/1"], 1: ["FastEthernet0/1", "GigabitEthernet0/1"], 8: ["FastEthernet0"] };
     function makePort(name) {
@@ -58,6 +59,7 @@ function makePT() {
             _out: out,
         };
         devices[name] = d;
+        if (hooks.onMake) { hooks.onMake(d); }
         return d;
     }
     const lw = {
@@ -77,7 +79,7 @@ function makePT() {
         network() { return { getDevice(n) { return devices[n] || null; }, getDeviceCount() { return Object.keys(devices).length; }, getDeviceAt(i) { return devices[Object.keys(devices)[i]]; } }; },
         appWindow() { return { getActiveWorkspace() { return { getLogicalWorkspace() { return lw; } }; } }; },
     };
-    return { ipc, devices, log, makeDevice };
+    return { ipc, devices, log, makeDevice, hooks };
 }
 
 function load(pt) {
@@ -283,6 +285,50 @@ function modalRouter(pt) {
     check("labDeviceCount ignores PDD", ptb.labDeviceCount() === 0);
     pt.makeDevice(0, "2911", "R1");
     check("labDeviceCount counts real devices", ptb.labDeviceCount() === 1);
+}
+
+
+// Things (type 39) and boards: a module already in the root slot is removed before the new one goes in
+// (swap a thing's Wireless NIC for PT-IOT-NM-1CGE; live PT 9: addModuleAt fails on an occupied slot)
+{
+    const pt = makePT(); const ptb = load(pt); const t = pt.makeDevice(39, "Solar Panel", "SOL");
+    t.addModule = function () { return false; };
+    const slots = { 0: "PT-IOT-NM-1W" }; const removed = [];
+    t.removeModule = function (s) { if (!slots[s]) { return false; } removed.push(s); delete slots[s]; return true; };
+    t.getRootModule = function () { return { getModuleAt(i) { return slots[i] ? {} : null; },
+        addModuleAt(model, idx) { if (slots[idx]) { return false; } slots[idx] = model; return true; } }; };
+    const r = ptb.addModules([{ device: "SOL", slot: "0", model: "PT-IOT-NM-1CGE", type: 22 }]);
+    check("addModules replaces an occupied IoT root slot", r[0].ok && removed[0] === "0" && slots[0] === "PT-IOT-NM-1CGE", { r, removed, slots });
+    const pt2 = makePT(); const ptb2 = load(pt2); const r2dev = pt2.makeDevice(0, "2911", "R1");
+    r2dev.addModule = function () { return false; }; r2dev.removeModule = function () { throw new Error("must not remove on routers"); };
+    const r2 = ptb2.addModules([{ device: "R1", slot: "0", model: "HWIC-2T", type: 2 }]);
+    check("addModules never removes modules on non-IoT devices", r2[0].ok === false, r2);
+}
+
+// Things created through ipc carry I/O sub-modules without connectors: re-create each one (live PT 9)
+{
+    const pt = makePT(); const ptb = load(pt); const calls = [];
+    pt.hooks.onMake = function (d) {
+        if (d.type !== 39) { return; }
+        const sub = { 6: "x" };
+        const io = { getSlotCount() { return 10; }, getModuleAt(i) { return sub[i] ? {} : null; },
+            removeModuleAt(i) { calls.push("rm " + i); delete sub[i]; }, addModuleAt(m, i) { calls.push("add " + m + " " + i); sub[i] = m; return true; } };
+        d.getRootModule = function () { return { getModuleAt(i) { return i === 1 ? io : null; } }; };
+    };
+    const r = ptb.addDevices([{ name: "MS", model: "Metal Sensor", type: 39, x: 0, y: 0 }]);
+    check("thing I/O modules re-created", r[0].ok && calls.join(",") === "rm 6,add PT-IOT-CUSTOM-IO 6", calls);
+}
+
+// device properties (custom variables, e.g. ALLOY on a car for metal sensors)
+{
+    const pt = makePT(); const ptb = load(pt); const vars = {};
+    pt.hooks.onMake = function (d) {
+        d.hasCustomVar = function (k) { return k in vars; };
+        d.removeCustomVar = function (k) { delete vars[k]; };
+        d.addCustomVar = function (k, v) { if (k in vars) { return false; } vars[k] = v; return true; };
+    };
+    const r = ptb.addDevices([{ name: "CAR", model: "Old Car", type: 39, x: 0, y: 0, properties: { ALLOY: "80" } }]);
+    check("addDevices sets properties", r[0].ok && vars.ALLOY === "80", { r, vars });
 }
 
 if (failures) { process.exit(1); }

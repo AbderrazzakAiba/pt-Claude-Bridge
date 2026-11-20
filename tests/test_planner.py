@@ -103,3 +103,10 @@ def test_programs_step_after_hosts():
     assert steps[-1].items == [{"device": "PC1", "project": "P", "language": "python",
                                 "files": {"main.py": "print(1)"}, "run": True}]
     assert steps[-1].js.startswith("return ptb.writePrograms(")
+
+
+def test_device_properties_passed_to_runtime():
+    lab = load_spec("lab: t\ndevices:\n  - {name: CAR, model: PC-PT, properties: {ALLOY: 80}}\n  - {name: PC2, model: PC-PT}\n")
+    items = {s.name: s for s in plan_build(lab, CAT)}["devices"].items
+    assert items[0]["properties"] == {"ALLOY": "80"}
+    assert "properties" not in items[1]

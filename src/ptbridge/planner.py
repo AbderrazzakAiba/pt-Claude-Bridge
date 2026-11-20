@@ -59,7 +59,8 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
     new_devices = [d for d in lab.devices if d.name not in existing.devices]
     items: dict[str, list[dict]] = {
         "devices": [
-            {"name": d.name, "model": d.model, "type": catalog.type_of(d.model), "x": d.x, "y": d.y}
+            {"name": d.name, "model": d.model, "type": catalog.type_of(d.model), "x": d.x, "y": d.y,
+             **({"properties": d.properties} if d.properties else {})}
             for d in new_devices
         ],
         "modules": [

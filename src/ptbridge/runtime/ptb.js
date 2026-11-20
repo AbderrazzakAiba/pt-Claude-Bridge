@@ -141,6 +141,7 @@ function each(items, label, fn) {
 // A0..A3 connectors and custom I/O links fail. PT's GUI fills them with PT-IOT-CUSTOM-IO
 // modules; device.addModule("1/<i>", 26, model) does the same (found live, PT 9.0.1).
 var IO_BOARDS = { 36: 1, 37: 1 };
+var IOT_TYPES = { 36: 1, 37: 1, 39: 1 };
 var CUSTOM_IO_TYPE = 26;
 var POWER_ADAPTER_TYPE = 27;  // without PT-IOT-POWER-ADAPTER in slot 2 the board's network port stays down
 
@@ -154,6 +155,32 @@ function fillCustomIo(d) {
     if (wasOn) { d.setPower(true); }
 }
 
+// Things (39) created through ipc carry I/O sub-modules without connectors (no D0/A0 port, custom
+// I/O links fail); removing and re-adding each one at the same index gives them their connectors
+// (live PT 9.0.1). Only the slots the thing already uses are touched.
+var THING_TYPE = 39;
+function refitThingIo(d) {
+    var io = attempt(function () { return d.getRootModule().getModuleAt(1); }, null);
+    if (!io) { return; }
+    var wasOn = attempt(function () { return d.getPower(); }, true);
+    attempt(function () { d.setPower(false); }, null);
+    for (var i = 0; i < io.getSlotCount(); i++) {
+        if (io.getModuleAt(i)) {
+            io.removeModuleAt(i);
+            io.addModuleAt("PT-IOT-CUSTOM-IO", i);
+        }
+    }
+    if (wasOn) { attempt(function () { d.setPower(true); }, null); }
+}
+
+// Custom variables (getDeviceProperty in device scripts), e.g. ALLOY on a car for metal sensors
+function setProperties(d, props) {
+    for (var k in props) {
+        if (d.hasCustomVar(k)) { d.removeCustomVar(k); }
+        d.addCustomVar(k, String(props[k]));
+    }
+}
+
 ptb.addDevices = function (items) {
     return each(items, function (it) { return it.name; }, function (it) {
         if (ipc.network().getDevice(it.name)) { return { ok: false, error: "a device named '" + it.name + "' already exists" }; }
@@ -163,6 +190,8 @@ ptb.addDevices = function (items) {
         d.setName(it.name);
         if (BOOTS[it.type]) { d.skipBoot(); }
         if (IO_BOARDS[it.type]) { fillCustomIo(d); }
+        if (it.type === THING_TYPE) { refitThingIo(d); }
+        if (it.properties) { setProperties(d, it.properties); }
         return { ok: true };
     });
 };
@@ -175,7 +204,12 @@ ptb.addModules = function (items) {
         var ok = d.addModule(it.slot, it.type, it.model);
         if (!ok && /^\d+$/.test(it.slot)) {
             // IoT devices (MCU-PT, SBC-PT, things): only the root module accepts it (live PT 9)
-            ok = attempt(function () { return d.getRootModule().addModuleAt(it.model, parseInt(it.slot, 10)); }, false);
+            var idx = parseInt(it.slot, 10);
+            ok = attempt(function () { return d.getRootModule().addModuleAt(it.model, idx); }, false);
+            if (!ok && IOT_TYPES[d.getType()] && attempt(function () { return d.getRootModule().getModuleAt(idx); }, null)) {
+                // slot holds the default NIC (e.g. Wireless on a thing): replace it (live PT 9)
+                ok = attempt(function () { return d.removeModule(it.slot) && d.getRootModule().addModuleAt(it.model, idx); }, false);
+            }
         }
         if (wasOn) {
             d.setPower(true);
@@ -396,5 +430,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.4";
+ptb.version = "0.3.5";
 return ptb.version;
