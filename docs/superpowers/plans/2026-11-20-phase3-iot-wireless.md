@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `lab.yaml` also describes Wi-Fi (APs, clients, security), server services (DNS, HTTP, DHCP pools), MCU/SBC programs, custom I/O cabling and cellular links, so Claude can rebuild IoT labs like the user's smart-home TP and verify them.
+**Goal:** `lab.yaml` also describes Wi-Fi (APs, clients, security), server services (DNS, HTTP, DHCP pools, IoT service), IoT registration, MCU/SBC programs, custom I/O cabling, ISP clouds and IPv6 EUI-64 end devices, so Claude can build IoT labs from a lab statement and verify them.
+
+> **Revision 2026-11-20 (user-approved):** the primary acceptance target is the user's next TP, *Smart City & Smart Grid* (`acceptance/smart-city-grid.design.md`). It makes IoT Server registration mandatory, needs Cloud-PT and IPv6 EUI-64 on end devices. Task 1 adds those discoveries, new Task 6b adds EUI-64 hosts and clouds, Task 7 (IoT server) becomes a core task, Task 8 builds the TP. The smart-home TP stays the discovery source and a second regression check.
 
 **Architecture:** Same pipeline as phase 2 (spec → planner → runtime batch steps → report). New steps after `hosts`: `wireless`, `servers`, `programs`. A discovery task first pins the PT 9 API details still unknown; its findings are written to `docs/pt9-api-notes.md` and drive the runtime code. IoT Registration Server conditions get a time-boxed spike.
 
@@ -59,6 +61,10 @@ The user opens a **copy** of the solved smart-home TP. Read-only probes except w
 - [ ] **Step 3: DHCP pools** — find `addNewPool` / pool setter argument shapes on Central-Office-Server (`DhcpServer`) and Server-PT (`DhcpServerMainProcess`) by trial in a scratch file; record exact calls.
 - [ ] **Step 4: programs** — `stopProject` argument shape; reading a file's text (`getContent` failed: try `getFileContent`/XML); SBC project layout same as MCU?
 - [ ] **Step 5: cellular** — how the TP links Cell-Tower ↔ Central-Office-Server (cable type, ports) and whether the smartphone associates automatically.
+- [ ] **Step 5b: Cloud-PT** (scratch file) — modules for Gigabit (`PT-CLOUD-NM-1CGE`), how to configure Ethernet-to-Ethernet pass-through by code, and whether IPv6 crosses it (two routers, ping6).
+- [ ] **Step 5c: IPv6 on end devices** — port setters for IPv6 (`setIpv6Enabled`, `addIpv6Address`, gateway), MAC read (`getMacAddress`), and whether PCs/servers/IoT devices accept a manual global address + gateway `FE80::1`.
+- [ ] **Step 5d: IoT registration** — Server-PT IoT service on/off, a thing/MCU set to "Remote Server" with server address/user/password, over IPv4 and IPv6; whether registration succeeds (server device list).
+- [ ] **Step 5e: smart grid things** — Solar Panel, Wind Turbine, Power Meter, Battery: their custom I/O slots, values readable by an MCU script, how charging/switching is modelled.
 - [ ] **Step 6:** write `docs/pt9-api-notes.md` (table per topic, exact calls, PT version), commit `docs: PT 9 API notes for IoT/wireless`.
 
 ### Task 2: Spec sections
@@ -115,13 +121,25 @@ The user opens a **copy** of the solved smart-home TP. Read-only probes except w
 - Tool `pt_lab_check()` → `{unassociated_clients, hosts_without_ip}` on the live canvas.
 - [ ] Tests: identical snapshots → all empty; each category detected; `test_unassociated_client_flagged`. RED → GREEN → commit `feat: lab comparison and checks`.
 
-### Task 7: IoT Registration Server spike (time-boxed, ≤ half a day)
+### Task 6b: IPv6 EUI-64 end devices and ISP clouds
+
+**Files:** Modify `spec.py` (`Host.ipv6: {prefix: IPv6Network, eui64: bool = True, address: IPv6Address | None, gateway: IPv6Address}`; new `clouds: {device: {pass_through: [[portA, portB], …]}}`), `planner.py` (hosts IPv6 items; `clouds` step after links), `ptb.js` (`configureHosts` IPv6 using the device MAC to compute EUI-64 when `eui64`; `configureClouds`). Pure function `eui64_interface_id(mac: str) -> str` in Python **and** JS, tested against the RFC 4291 example (`0060.4709.3106` → `260:47ff:fe09:3106`) and the IOS-computed address of a real router port.
+- [ ] Tests: `test_eui64_known_vectors`, `test_host_ipv6_requires_gateway`, node `hosts ipv6 eui64 from MAC`, `clouds pass-through`. RED → GREEN → commit `feat: IPv6 EUI-64 hosts and ISP clouds`.
+
+### Task 7: IoT Registration Server (core task; the TP requires it)
 
 - [ ] In a scratch file: Server-PT with IoT service; try (a) `IoeServer`/`IoeClient` methods (`setupRemoteApi`, `reportStates`) with argument trials, (b) the thing's remote-server settings in its XML + any setter, (c) the server's web pages (`CHttpFormExtractor.submitIoeLogin`) driven from a PC web browser API if PT exposes one.
-- [ ] Success = account created, one thing registered, one condition created and firing, all from code. → add `iot_server` section (spec, planner, runtime) with tests, commit `feat: iot_server section`.
-- [ ] Failure → document in `docs/pt9-api-notes.md` why; keep the rejection message; commit `docs: iot server spike result`.
+- [ ] Required: IoT service enabled on a server, and every IoT device/controller registered to its server (`iot: {server: City-IoT-Server, user, password}` per device in the spec), from code. Conditions (rules) are optional: only if found; the TP's logic lives in controller scripts.
+- [ ] If registration cannot be scripted: stop and tell the user (manual registration steps in `manual_steps` is the fallback, the user decides).
 
-### Task 8: Acceptance on the smart-home TP
+### Task 8: Acceptance on the Smart City & Smart Grid TP
+
+- [ ] Write `acceptance/smart-city-grid.lab.yaml` from `acceptance/smart-city-grid.design.md` (scripts in `acceptance/scripts/*.py`), `pt_lab_validate` ok.
+- [ ] (user) new empty file; `pt_lab_build` → `done`.
+- [ ] Checks: ping6 Admin-PC → every router/server/controller; every IoT device registered on its server; parking LED colour follows the metal sensor; street lamp follows webcam + light; grid MCU switches source; `pt_lab_check` clean.
+- [ ] TP report in French (`templates` of the skill) with design choices and EUI-64 explanation.
+
+### Task 9: Regression on the smart-home TP
 
 - [ ] **Step 1 (user):** open the solved TP copy. `pt_read_network` → save `acceptance/smart-home.reference.json` (scrubbed of keys).
 - [ ] **Step 2:** write `acceptance/smart-home.lab.yaml` from the reference (programs copied from the MCU/SBC files via `pt_program read`), `pt_lab_validate` → ok.
