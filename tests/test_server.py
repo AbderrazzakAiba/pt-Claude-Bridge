@@ -140,6 +140,38 @@ def test_port_in_use_during_run_becomes_tool_error(fake_client):
         pt_read_network()
 
 
+def test_inspect_rejects_trailing_newline(fake_client):
+    with pytest.raises(ToolError):
+        pt_inspect("ipc.network()\n")
+
+
+def test_status_survives_count_failure(fake_client):
+    fake_client.results = {"getDeviceCount": {"ok": False, "error": "boom"}}
+    s = pt_status()
+    assert s["connected"] is True and "boom" in s["device_count_error"]
+
+
+def test_get_client_is_created_once_under_concurrency(monkeypatch):
+    import threading
+    import time as _t
+    made = []
+
+    class Slow:
+        def __init__(self):
+            _t.sleep(0.2)
+            made.append(self)
+
+    server.set_client(None)
+    monkeypatch.setattr(server, "PTClient", Slow)
+    threads = [threading.Thread(target=server._get_client) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    server.set_client(None)
+    assert len(made) == 1
+
+
 def test_read_network_calls_runtime(fake_client):
     fake_client.results = {"ptb.readNetwork": {"ok": True, "value": {"devices": [], "links": []}}}
     assert pt_read_network() == {"devices": [], "links": []}

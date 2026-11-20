@@ -1,6 +1,7 @@
 """MCP server: tools that let Claude inspect and drive Packet Tracer 9."""
 import os
 import re
+import threading
 import time
 
 from mcp.server.mcpserver import MCPServer
@@ -15,8 +16,8 @@ mcp = MCPServer("packet-tracer")
 _ARG = r"\s*(?:'[^'\\]*'|\d+)\s*"
 INSPECT_PATH_RE = re.compile(
     r"^ipc(?:\.(?:network|appWindow|simulation|systemFileManager)\(\)"
-    rf"|\.get\w*\((?:{_ARG}(?:,{_ARG})*)?\))*$"
-)
+    rf"|\.get\w*\((?:{_ARG}(?:,{_ARG})*)?\))*"
+)  # used with fullmatch: no trailing newline sneaks through
 NOT_CONNECTED_HINT = (
     "Packet Tracer is not connected. Open PT, then Extensions > Claude Bridge, "
     "and make sure the window shows 'Connected'."
@@ -25,6 +26,7 @@ NOT_CONNECTED_HINT = (
 CONNECT_GRACE_S = 4.0  # PT's webview retries every second; first poll seen after ~1.6 s
 
 _client = None
+_client_lock = threading.Lock()
 
 
 def set_client(client) -> None:
@@ -35,12 +37,13 @@ def set_client(client) -> None:
 
 def _get_client():
     global _client
-    if _client is None:
-        try:
-            _client = PTClient()
-        except PortInUseError as e:
-            raise ToolError(str(e)) from e
-    return _client
+    with _client_lock:  # two first calls at once must not create two clients
+        if _client is None:
+            try:
+                _client = PTClient()
+            except PortInUseError as e:
+                raise ToolError(str(e)) from e
+        return _client
 
 
 def _run(code: str, timeout: float = 30.0):
@@ -69,7 +72,10 @@ def pt_status() -> dict:
     s["expected_runtime"] = RUNTIME_VERSION
     s["runtime_ok"] = s.get("runtime_version") == RUNTIME_VERSION
     if s.get("connected"):
-        s["device_count"] = _run("return ipc.network().getDeviceCount();", timeout=10)
+        try:
+            s["device_count"] = _run("return ipc.network().getDeviceCount();", timeout=10)
+        except ToolError as e:
+            s["device_count_error"] = str(e)
     else:
         s["hint"] = NOT_CONNECTED_HINT
     return s
@@ -84,7 +90,7 @@ def pt_inspect(path: str) -> dict:
     Only ipc, network()/appWindow()/simulation()/systemFileManager() and get*() calls
     with string or number literal arguments are allowed.
     """
-    if not INSPECT_PATH_RE.match(path):
+    if not INSPECT_PATH_RE.fullmatch(path):
         raise ToolError(
             "Invalid path. Use a getter chain starting with ipc, e.g. "
             "ipc.network().getDevice('R1').getPortAt(0) (only get* methods, literal args)."
