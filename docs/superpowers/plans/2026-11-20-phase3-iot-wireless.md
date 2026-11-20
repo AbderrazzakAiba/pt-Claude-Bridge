@@ -126,6 +126,16 @@ The user opens a **copy** of the solved smart-home TP. Read-only probes except w
 **Files:** Modify `spec.py` (`Host.ipv6: {prefix: IPv6Network, eui64: bool = True, address: IPv6Address | None, gateway: IPv6Address}`; new `clouds: {device: {pass_through: [[portA, portB], …]}}`), `planner.py` (hosts IPv6 items; `clouds` step after links), `ptb.js` (`configureHosts` IPv6 using the device MAC to compute EUI-64 when `eui64`; `configureClouds`). Pure function `eui64_interface_id(mac: str) -> str` in Python **and** JS, tested against the RFC 4291 example (`0060.4709.3106` → `260:47ff:fe09:3106`) and the IOS-computed address of a real router port.
 - [ ] Tests: `test_eui64_known_vectors`, `test_host_ipv6_requires_gateway`, node `hosts ipv6 eui64 from MAC`, `clouds pass-through`. RED → GREEN → commit `feat: IPv6 EUI-64 hosts and ISP clouds`.
 
+### Task 6c: .pkt patch stage (proven 2026-11-20, see docs/pt9-api-notes.md)
+
+Things the ipc API cannot set are written into the saved file: the user saves (Ctrl+S), the tool
+patches, the user opens the patched copy (user decision: no File Operations privilege).
+
+**Files:** `src/ptbridge/ptfile.py` (done: crypto), create `src/ptbridge/patch.py`; tool `pt_lab_patch(spec, pkt_path) -> {patched_path, changes}`.
+- `patch_xml(xml: str, lab: Lab) -> (xml, changes)` applies: `iot_server` (REGISTRATION_SEVER true + IOE_USER_MANAGER user), device `iot` registration (IOE_CLIENT REMOTE_SERVER/address/user/password; address = server's configured IPv6/IPv4), `clouds` connections, `custom_io` links (LINK eCustomIOLink FROM/TO save-ref-id + PORT).
+- Writes `<name>.patched.pkt` next to the original; never overwrites the user's file.
+- Tests: unit tests on XML fixtures cut from the decrypted samples (registration, users, custom I/O link, cloud); round-trip test encrypt→decrypt; live: user opens the patched file, devices registered.
+
 ### Task 7: IoT Registration Server (core task; the TP requires it)
 
 - [ ] In a scratch file: Server-PT with IoT service; try (a) `IoeServer`/`IoeClient` methods (`setupRemoteApi`, `reportStates`) with argument trials, (b) the thing's remote-server settings in its XML + any setter, (c) the server's web pages (`CHttpFormExtractor.submitIoeLogin`) driven from a PC web browser API if PT exposes one.
