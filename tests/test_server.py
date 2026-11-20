@@ -282,3 +282,17 @@ def test_remove_device_and_link(lab_client):
     assert pt_remove("R1") == {"ok": True}
     with pytest.raises(ToolError, match="no port"):
         pt_remove("R1", port="x")
+
+
+def test_pt_cli_returns_output(lab_client):
+    from ptbridge.server import pt_cli
+    lab_client.results["ptb.deviceType"] = {"ok": True, "value": 0}
+    lab_client.results["ptb.cliIos"] = {"ok": True, "value": {"output": "OK\n", "errors": []}}
+    assert pt_cli("R1", ["show clock"]) == {"device": "R1", "output": "OK\n", "errors": []}
+
+
+def test_pt_cli_unknown_device_is_tool_error(lab_client):
+    from ptbridge.server import pt_cli
+    lab_client.results["ptb.deviceType"] = {"ok": True, "value": None}
+    with pytest.raises(ToolError, match="no device named 'R9'"):
+        pt_cli("R9", ["show clock"])

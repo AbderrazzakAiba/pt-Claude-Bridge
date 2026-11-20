@@ -261,3 +261,21 @@ def pt_remove(device: str, port: str | None = None) -> dict:
     if not result.get("ok"):
         raise ToolError(result.get("error", "remove failed"))
     return {"ok": True}
+
+
+from ptbridge.cli import CliError, run_cli  # noqa: E402
+
+
+@mcp.tool()
+def pt_cli(device: str, commands: list[str], mode: str = "enable", timeout: float = 30) -> dict:
+    """Run commands on a device CLI and return the output.
+
+    Routers/switches/ASA: IOS commands (mode 'enable' or 'global' for the first command).
+    PCs/servers: Command Prompt commands (ipconfig, ping, tracert), polled until the prompt returns.
+    IOS errors come back in 'errors' as {line, error}.
+    """
+    _ensure_runtime()
+    try:
+        return run_cli(_raw_run, device, commands, mode=mode, timeout=timeout)
+    except CliError as e:
+        raise ToolError(str(e)) from e
