@@ -333,5 +333,45 @@ ptb.hostCmdRead = function (name, offset) {
     return { text: text, done: done };
 };
 
-ptb.version = "0.2.7";
+// ---- programs (MCU-PT / SBC-PT). Projects are folders "<Name> (Python)" / "<Name> (JavaScript)"
+// in the "Dev:" file system; the undocumented trailing `true` arguments were found by trial.
+var LANG_DIR = { python: "Python", javascript: "JavaScript" };
+
+function devFs(name) {
+    var fm = device(name).getProcess("FileManager");
+    if (!fm) { throw new Error(name + " has no file system (not an MCU/SBC?)"); }
+    return fm.getFileSystem("Dev:");
+}
+
+ptb.writePrograms = function (items) {
+    return each(items, function (it) { return it.device + " " + it.project; }, function (it) {
+        var fs = devFs(it.device);
+        var dirName = it.project + " (" + LANG_DIR[it.language] + ")";
+        if (!fs.fileExist(dirName)) { fs.addDirectory(dirName, true); }
+        var dir = fs.getFile(dirName);
+        var names = Object.keys(it.files);
+        for (var i = 0; i < names.length; i++) {
+            if (dir.fileExist(names[i])) { dir.removeFile(names[i], true); }
+            dir.addTextFile(names[i], it.files[names[i]], true);
+        }
+        if (it.run) { device(it.device).runProject(dirName, true); }
+        return { ok: true, detail: { project: dirName, files: names.length, running: !!it.run } };
+    });
+};
+
+ptb.listPrograms = function (name) {
+    var fs = devFs(name), out = [];
+    for (var i = 0; i < fs.getFileCount(); i++) {
+        var d = fs.getFileAt(i), files = [];
+        var n = attempt(function () { return d.getFileCount(); }, 0);
+        for (var j = 0; j < n; j++) { files.push(d.getFileAt(j).getName()); }
+        out.push({ project: d.getName(), files: files });
+    }
+    return out;
+};
+
+ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
+ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
+
+ptb.version = "0.3.0";
 return ptb.version;
