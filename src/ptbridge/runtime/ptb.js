@@ -66,5 +66,23 @@ ptb.readNetwork = function () {
     return { devices: devices, links: links };
 };
 
-ptb.version = "0.2.0";
+// Every device and module model PT can create, with its PT type id.
+ptb.catalog = function () {
+    var hf = ipc.hardwareFactory();
+    var devs = hf.devices(), mods = hf.modules();
+    var devices = [], modules = [], seen = {};
+    for (var i = 0; i < devs.getAvailableDeviceCount(); i++) {
+        var d = devs.getAvailableDeviceAt(i);
+        var key = "d:" + d.getModel();
+        if (!seen[key]) { seen[key] = 1; devices.push({ model: d.getModel(), type: d.getType() }); }
+    }
+    for (var j = 0; j < mods.getAvailableModuleCount(); j++) {
+        var m = mods.getAvailableModuleAt(j);
+        var mkey = "m:" + m.getModel();
+        if (!seen[mkey]) { seen[mkey] = 1; modules.push({ model: m.getModel(), type: m.getType() }); }
+    }
+    return { devices: devices, modules: modules };
+};
+
+ptb.version = "0.2.1";
 return ptb.version;
