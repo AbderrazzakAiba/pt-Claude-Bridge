@@ -28,6 +28,15 @@ def watts(lvl):
     return int(math.pow(LOG_BASE, lvl))
 
 
+def choose(solar, wind):
+    # (source, level sent to the battery): the source producing more power; a tie goes to solar
+    if solar <= 0 and wind <= 0:
+        return 0, 0
+    if solar >= wind:
+        return 1, int(solar)
+    return 2, int(wind)
+
+
 def setup():
     IoEClient.setup({
         "type": "Smart Grid Controller",
@@ -45,15 +54,8 @@ def main():
     while True:
         solar = level(SOLAR)
         wind = level(WIND)
-        if solar <= 0 and wind <= 0:
-            chosen = 0
-            analogWrite(BATTERY, 0)
-        elif solar >= wind:
-            chosen = 1
-            analogWrite(BATTERY, int(solar))
-        else:
-            chosen = 2
-            analogWrite(BATTERY, int(wind))
+        chosen, out = choose(solar, wind)
+        analogWrite(BATTERY, out)
         if chosen != source:
             print("Solar " + str(watts(solar)) + " W, wind " + str(watts(wind)) + " W -> battery charged from " + NAMES[chosen])
             source = chosen

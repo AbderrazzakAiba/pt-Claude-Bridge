@@ -33,6 +33,14 @@ def car_in_view():
     return ""
 
 
+def decide(lamp, car, dark):
+    # lamp on when a car is in view AND it is dark
+    if lamp == LAMP_ON:
+        # the photo sensor also sees the street light itself: keep it on while the car is in view
+        return LAMP_ON if car else LAMP_OFF
+    return LAMP_ON if (car and dark) else LAMP_OFF
+
+
 def setup():
     IoEClient.setup({
         "type": "Smart Traffic Controller",
@@ -55,11 +63,7 @@ def main():
             customWrite(CAMERA, "1")
         car = car_in_view() if camera_on() else ""
         dark = digitalRead(PHOTO) == LOW
-        if lamp == LAMP_ON:
-            # the photo sensor also sees the street light itself: keep it on while the car is in view
-            wanted = LAMP_ON if car else LAMP_OFF
-        else:
-            wanted = LAMP_ON if (car and dark) else LAMP_OFF
+        wanted = decide(lamp, car, dark)
         if wanted != lamp or tick % 10 == 0:
             customWrite(LAMP, str(wanted))
         if wanted != lamp:

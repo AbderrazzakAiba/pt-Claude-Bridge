@@ -13,10 +13,14 @@ LEDS = [[0, 1], [2, 3]]   # [red pin, green pin] of each space
 THRESHOLD = 50            # metal level (0-1023) above which a car is parked
 
 
-def show(space, occupied):
+def occupied(metal_level):
+    return metal_level > THRESHOLD
+
+
+def show(space, busy):
     red = LEDS[space][0]
     green = LEDS[space][1]
-    if occupied:
+    if busy:
         analogWrite(red, 255)
         analogWrite(green, 0)
     else:
@@ -40,9 +44,9 @@ def main():
     while True:
         states = []
         for i in range(len(SENSORS)):
-            occupied = analogRead(SENSORS[i]) > THRESHOLD
-            show(i, occupied)
-            states.append("1" if occupied else "0")
+            busy = occupied(analogRead(SENSORS[i]))
+            show(i, busy)
+            states.append("1" if busy else "0")
         report = ",".join(states)
         if report != last:
             print("Parking spaces (1 = occupied): " + report)
