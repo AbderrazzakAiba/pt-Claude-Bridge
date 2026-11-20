@@ -142,6 +142,7 @@ function each(items, label, fn) {
 // modules; device.addModule("1/<i>", 26, model) does the same (found live, PT 9.0.1).
 var IO_BOARDS = { 36: 1, 37: 1 };
 var CUSTOM_IO_TYPE = 26;
+var POWER_ADAPTER_TYPE = 27;  // without PT-IOT-POWER-ADAPTER in slot 2 the board's network port stays down
 
 function fillCustomIo(d) {
     var wasOn = attempt(function () { return d.getPower(); }, true);
@@ -149,6 +150,7 @@ function fillCustomIo(d) {
     for (var i = 0; i < 10; i++) {
         attempt(function () { return d.addModule("1/" + i, CUSTOM_IO_TYPE, "PT-IOT-CUSTOM-IO"); }, false);
     }
+    attempt(function () { return d.addModule("2", POWER_ADAPTER_TYPE, "PT-IOT-POWER-ADAPTER"); }, false);
     if (wasOn) { d.setPower(true); }
 }
 
@@ -394,5 +396,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.3";
+ptb.version = "0.3.4";
 return ptb.version;

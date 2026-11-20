@@ -272,6 +272,8 @@ function modalRouter(pt) {
     const io = mcu.modules.filter((m) => m[2] === "PT-IOT-CUSTOM-IO").map((m) => m[0]);
     check("MCU gets custom I/O in 1/0..1/9", r[0].ok && io.length === 10 && io[0] === "1/0" && io[9] === "1/9", mcu.modules);
     check("PC gets no custom I/O", pt.devices.PC9.modules.length === 0, pt.devices.PC9.modules);
+    const pa = mcu.modules.filter((m) => m[2] === "PT-IOT-POWER-ADAPTER");
+    check("MCU gets a power adapter in slot 2", pa.length === 1 && pa[0][0] === "2" && pa[0][1] === 27, mcu.modules);
 }
 
 // PT adds a Power Distribution Device (type 45) on its own; it does not make a canvas "used"
