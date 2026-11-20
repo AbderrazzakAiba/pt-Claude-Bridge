@@ -123,20 +123,13 @@ def _cloud_connection(block: str, a: str, b: str) -> tuple[str, bool]:
     dsl = "true" if wan.startswith("Modem") else "false"
     if f"<PORT1>{wan}</PORT1>" in block and f"<PORT2>{eth}</PORT2>" in block:
         return block, False
-    conn = (f"<CONNECTION>
-        <PORT1>{wan}</PORT1>
-        <PORT2>{eth}</PORT2>
-       </CONNECTION>
-      ")
-    ctype = (f"<CONNECTION_TYPE>
-        <PORT>{eth}</PORT>
-        <DSL>{dsl}</DSL>
-       </CONNECTION_TYPE>
-      ")
+    conn = (f"<CONNECTION>\n        <PORT1>{wan}</PORT1>\n        <PORT2>{eth}</PORT2>\n"
+            f"       </CONNECTION>\n      ")
+    ctype = (f"<CONNECTION_TYPE>\n        <PORT>{eth}</PORT>\n        <DSL>{dsl}</DSL>\n"
+             f"       </CONNECTION_TYPE>\n      ")
     for tag, entry in (("MODEM_CONNECTIONS", conn), ("MODEM_CONNECTION_TYPES", ctype)):
         if f"<{tag}/>" in block:
-            block = block.replace(f"<{tag}/>", f"<{tag}>
-       {entry}</{tag}>", 1)
+            block = block.replace(f"<{tag}/>", f"<{tag}>\n       {entry}</{tag}>", 1)
         elif f"</{tag}>" in block:
             block = block.replace(f"</{tag}>", f"{entry}</{tag}>", 1)
         else:
