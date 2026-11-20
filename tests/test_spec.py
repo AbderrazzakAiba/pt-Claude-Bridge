@@ -59,7 +59,7 @@ def test_unknown_cable():
 
 
 def test_host_needs_ip_or_dhcp():
-    assert "either ip or dhcp" in errors(BASE + "hosts:\n  PC1: {gateway: 10.0.0.1}\n")
+    assert "set ip, dhcp or ipv6" in errors(BASE + "hosts:\n  PC1: {gateway: 10.0.0.1}\n")
 
 
 def test_bad_ip():
@@ -70,8 +70,8 @@ def test_ios_unknown_device():
     assert "ios: 'R7' is not in devices" in errors(BASE + "ios:\n  R7: hostname R7\n")
 
 
-def test_phase3_section_message():
-    assert "'wireless' is not supported yet (phase 3)" in errors(BASE + "wireless: {}\n")
+def test_ip_and_dhcp_together_rejected():
+    assert "not both" in errors(BASE + "hosts:\n  PC1: {ip: 10.0.0.2/24, dhcp: true}\n")
 
 
 def test_unknown_key_rejected():

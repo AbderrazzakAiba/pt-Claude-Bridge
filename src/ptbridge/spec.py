@@ -1,5 +1,5 @@
-"""lab.yaml: the declarative description of a Packet Tracer lab (phase 2 sections)."""
-from ipaddress import IPv4Address, IPv4Interface
+"""lab.yaml: the declarative description of a Packet Tracer lab."""
+from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Network
 from pathlib import Path
 from typing import Literal
 
@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, mo
 
 from ptbridge.catalog import LINK_TYPES
 
-PHASE3_SECTIONS = ("wireless", "servers", "programs", "cellular", "iot_server", "manual_steps")
 Cable = Literal[tuple(LINK_TYPES)]  # type: ignore[valid-type]
+Security = Literal["open", "wep", "wpa-psk", "wpa2-psk"]
 
 
 class SpecError(ValueError):
@@ -52,16 +52,106 @@ class Link(_Strict):
         return [tuple(e.split(":", 1)) for e in (self.a, self.b)]  # type: ignore[misc]
 
 
+class Ipv6Host(_Strict):
+    prefix: IPv6Network
+    address: IPv6Address | None = None   # None = EUI-64 from the device MAC
+    gateway: IPv6Address
+
+
 class Host(_Strict):
     ip: IPv4Interface | None = None
     gateway: IPv4Address | None = None
     dns: IPv4Address | None = None
     dhcp: bool = False
+    ipv6: Ipv6Host | None = None
 
     @model_validator(mode="after")
-    def _ip_or_dhcp(self) -> "Host":
-        if (self.ip is None) == (not self.dhcp):
-            raise ValueError("set either ip or dhcp: true")
+    def _some_address(self) -> "Host":
+        if self.ip is not None and self.dhcp:
+            raise ValueError("set either ip or dhcp: true, not both")
+        if self.ip is None and not self.dhcp and self.ipv6 is None:
+            raise ValueError("set ip, dhcp or ipv6")
+        return self
+
+
+class _WifiBase(_Strict):
+    ssid: str
+    security: Security = "open"
+    key: str | None = None
+
+    @model_validator(mode="after")
+    def _key_rules(self):
+        if self.security == "open":
+            return self
+        if not self.key:
+            raise ValueError(f"key is required for security {self.security}")
+        if self.security in ("wpa-psk", "wpa2-psk") and not 8 <= len(self.key) <= 63:
+            raise ValueError("WPA/WPA2 key must be 8 to 63 characters")
+        if self.security == "wep" and not (len(self.key) in (10, 26) and all(c in "0123456789abcdefABCDEF" for c in self.key)):
+            raise ValueError("WEP key must be 10 or 26 hex digits")
+        return self
+
+
+class AccessPoint(_WifiBase):
+    channel: int | None = None
+
+
+class WifiClient(_WifiBase):
+    pass
+
+
+class Wireless(_Strict):
+    access_points: dict[str, AccessPoint] = {}
+    clients: dict[str, WifiClient] = {}
+
+
+class DnsRecord(_Strict):
+    name: str
+    ip: IPv4Address | IPv6Address
+
+
+class IotService(_Strict):
+    user: str = "admin"
+    password: str = "admin"
+
+
+class Server(_Strict):
+    iot: IotService | None = None
+    dns: list[DnsRecord] = []
+    http: bool | None = None
+
+
+class IotRegistration(_Strict):
+    server: str
+    user: str = "admin"
+    password: str = "admin"
+
+
+class Cloud(_Strict):
+    connections: list[list[str]] = []
+
+    @field_validator("connections")
+    @classmethod
+    def _pairs(cls, v):
+        for pair in v:
+            if len(pair) != 2:
+                raise ValueError("each connection is a pair of cloud port names")
+        return v
+
+
+MAIN_FILE = {"python": "main.py", "javascript": "main.js"}
+
+
+class Program(_Strict):
+    project: str
+    language: Literal["python", "javascript"] = "python"
+    files: dict[str, str]
+    run: bool = True
+
+    @model_validator(mode="after")
+    def _main(self) -> "Program":
+        if MAIN_FILE[self.language] not in self.files:
+            raise ValueError(f"a {self.language} program needs {MAIN_FILE[self.language]}")
         return self
 
 
@@ -72,6 +162,21 @@ class Lab(_Strict):
     links: list[Link] = []
     ios: dict[str, str] = {}
     hosts: dict[str, Host] = {}
+    wireless: Wireless | None = None
+    servers: dict[str, Server] = {}
+    iot: dict[str, IotRegistration] = {}
+    clouds: dict[str, Cloud] = {}
+    programs: dict[str, Program] = {}
+    manual_steps: list[str] = []
+
+    def warnings(self) -> list[str]:
+        out = []
+        if self.wireless:
+            ssids = {ap.ssid for ap in self.wireless.access_points.values()}
+            for dev, c in self.wireless.clients.items():
+                if c.ssid not in ssids:
+                    out.append(f"wireless: client {dev} uses SSID '{c.ssid}' that no access point in this lab declares")
+        return out
 
 
 def _cross_check(lab: Lab) -> list[str]:
@@ -91,26 +196,51 @@ def _cross_check(lab: Lab) -> list[str]:
                 msgs.append(f"links[{i}].{side}: {key} is used by more than one link")
             used.add(key)
     if lab.mode == "new":
-        for section in ("ios", "hosts"):
-            for dev in getattr(lab, section):
+        sections = {"ios": lab.ios, "hosts": lab.hosts, "servers": lab.servers, "iot": lab.iot,
+                    "clouds": lab.clouds, "programs": lab.programs}
+        if lab.wireless:
+            sections["wireless.access_points"] = lab.wireless.access_points
+            sections["wireless.clients"] = lab.wireless.clients
+        for section, entries in sections.items():
+            for dev in entries:
                 if dev not in names:
                     msgs.append(f"{section}: '{dev}' is not in devices")
+    iot_servers = {name for name, s in lab.servers.items() if s.iot}
+    for dev, reg in lab.iot.items():
+        if reg.server not in iot_servers:
+            msgs.append(f"iot: {dev} registers on '{reg.server}', which has no servers.{reg.server}.iot section")
+    return msgs
+
+
+def _load_program_files(raw: dict, base: Path) -> list[str]:
+    msgs = []
+    for dev, prog in (raw.get("programs") or {}).items():
+        if not isinstance(prog, dict):
+            continue
+        for fname, content in (prog.get("files") or {}).items():
+            if isinstance(content, dict) and set(content) == {"file"}:
+                path = (base / content["file"]).resolve()
+                if not path.is_file():
+                    msgs.append(f"programs.{dev}.files.{fname}: file not found: {content['file']}")
+                    continue
+                prog["files"][fname] = path.read_text(encoding="utf-8")
     return msgs
 
 
 def load_spec(text_or_path: str) -> Lab:
-    text = text_or_path
+    text, base = text_or_path, Path.cwd()
     if text_or_path.strip().lower().endswith((".yaml", ".yml")) and Path(text_or_path).is_file():
         text = Path(text_or_path).read_text(encoding="utf-8")
+        base = Path(text_or_path).resolve().parent
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise SpecError([f"YAML syntax error: {e}"]) from e
     if not isinstance(raw, dict):
         raise SpecError(["the lab file must be a YAML mapping (key: value)"])
-    later = [k for k in PHASE3_SECTIONS if k in raw]
-    if later:
-        raise SpecError([f"'{k}' is not supported yet (phase 3)" for k in later])
+    missing = _load_program_files(raw, base)
+    if missing:
+        raise SpecError(missing)
     try:
         lab = Lab.model_validate(raw)
     except ValidationError as e:
