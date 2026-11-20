@@ -45,6 +45,7 @@ function makePT() {
                 if (cmd === "bad") { return { first: 2, second: "\n" }; }
                 if (cmd === "interface") { return { first: 3, second: "\n" }; }
                 if (cmd === "sh i") { return { first: 1, second: "\n" }; }
+                if (cmd === "ipv6 router ospf 1") { return { first: 0, second: "%OSPFv3-4-NORTRID: OSPFv3 process 1 could not pick a router-id,please configure manually\n" }; }
                 if (cmd === "shut") { return { first: 0, second: "%LINK-5-CHANGED: Interface Gi0/0, changed state to administratively down\n" }; }
                 if (cmd === "show x") { return { first: 0, second: "x output\n" }; }
                 return { first: 0, second: "" };
@@ -340,6 +341,13 @@ function modalRouter(pt) {
     pc.getRootModule = function () { return { getModuleAt(i) { return slots[i] ? {} : null; }, addModuleAt() { return false; } }; };
     const r = ptb.addModules([{ device: "SRV", slot: "0", model: "PT-HOST-NM-1CGE", type: 7 }]);
     check("addModules replaces a host NIC", r[0].ok && slots[0] === "PT-HOST-NM-1CGE", { r, slots });
+}
+
+// syslog-style messages with lowercase in the facility (live PT 9: %OSPFv3-4-NORTRID before router-id) are not errors
+{
+    const pt = makePT(); const ptb = load(pt); pt.makeDevice(0, "2911", "R1");
+    const r = ptb.configureIos([{ device: "R1", lines: ["ipv6 router ospf 1", "router-id 1.1.1.1"] }]);
+    check("OSPFv3 NORTRID warning is not an error", r[0].ok, r);
 }
 
 if (failures) { process.exit(1); }

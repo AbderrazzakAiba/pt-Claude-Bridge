@@ -343,3 +343,15 @@ def test_pt_program_write_and_output(lab_client):
 def test_pt_program_write_needs_text(lab_client):
     with pytest.raises(ToolError, match="project, file and text"):
         pt_program("MCU", "write", project="P")
+
+
+def test_read_macs_hosts_and_gateway_ports(fake_client):
+    net = {"devices": [
+        {"name": "PC", "ports": [{"name": "Bluetooth", "mac": "0000.0000.0001", "linked": False},
+                                 {"name": "GigabitEthernet0", "mac": "0060.4709.3106", "linked": True}]},
+        {"name": "R1", "ports": [{"name": "GigabitEthernet0/0", "mac": "000A.F389.D001", "linked": True},
+                                 {"name": "GigabitEthernet0/1", "mac": "000A.F389.D002", "linked": True}]}]}
+    fake_client.results["ptb.readNetwork()"] = {"ok": True, "value": net}
+    macs, port_macs = server._read_macs({"PC"}, {"R1:GigabitEthernet0/0", "R1:GigabitEthernet0/9"})
+    assert macs == {"PC": "0060.4709.3106"}
+    assert port_macs == {"R1:GigabitEthernet0/0": "000A.F389.D001"}

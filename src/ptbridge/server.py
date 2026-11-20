@@ -291,21 +291,27 @@ from ptbridge.ptfile import PtFileError, decrypt_pkt, encrypt_pkt  # noqa: E402
 _SKIP_PORTS = ("Bluetooth", "Vlan", "Virtual")
 
 
-def _host_macs(names: set[str]) -> dict[str, str]:
-    """MAC of each host's data port (linked port first), read live from PT."""
-    if not names:
-        return {}
+def _read_macs(names: set[str], ports: set[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Read live from PT: MAC of each host's data port (linked port first), and of each
+    'Device:Port' in `ports` (router ports used as IPv6 gateways)."""
+    if not names and not ports:
+        return {}, {}
     _ensure_runtime()
     net = _run("return ptb.readNetwork();", 60)
-    macs = {}
+    macs: dict[str, str] = {}
+    port_macs: dict[str, str] = {}
     for d in net["devices"]:
+        for p in d.get("ports", []):
+            key = f"{d['name']}:{p['name']}"
+            if key in ports and p.get("mac"):
+                port_macs[key] = p["mac"]
         if d["name"] not in names:
             continue
-        ports = [p for p in d.get("ports", []) if p.get("mac") and not p["name"].startswith(_SKIP_PORTS)]
-        ports.sort(key=lambda p: not p.get("linked"))
-        if ports:
-            macs[d["name"]] = ports[0]["mac"]
-    return macs
+        data = [p for p in d.get("ports", []) if p.get("mac") and not p["name"].startswith(_SKIP_PORTS)]
+        data.sort(key=lambda p: not p.get("linked"))
+        if data:
+            macs[d["name"]] = data[0]["mac"]
+    return macs, port_macs
 
 
 @mcp.tool()
@@ -328,9 +334,10 @@ def pt_lab_patch(spec: str, pkt_path: str) -> dict:
         xml = decrypt_pkt(src.read_bytes()).decode("utf-8")
     except (PtFileError, UnicodeDecodeError) as e:
         raise ToolError(f"cannot read this Packet Tracer file: {e}") from e
-    macs = _host_macs({n for n, h in lab.hosts.items() if h.ipv6})
+    v6 = {n: h.ipv6 for n, h in lab.hosts.items() if h.ipv6}
+    macs, port_macs = _read_macs(set(v6), {g.gateway_port() for g in v6.values() if g.gateway_port()})
     try:
-        new_xml, changes = apply_patches(xml, lab, macs)
+        new_xml, changes = apply_patches(xml, lab, macs, port_macs)
     except PatchError as e:
         raise ToolError(str(e)) from e
     out = src.with_name(src.stem + ".patched.pkt")

@@ -6,7 +6,7 @@ an XML library would rewrite. Every patch is idempotent, so patching twice chang
 import re
 from ipaddress import IPv6Address
 
-from ptbridge.ipv6 import eui64_address
+from ptbridge.ipv6 import eui64_address, eui64_interface_id
 from ptbridge.spec import Lab
 
 
@@ -133,7 +133,19 @@ def _host_address(lab: Lab, name: str, macs: dict[str, str]) -> str | None:
     return None
 
 
-def apply_patches(xml: str, lab: Lab, macs: dict[str, str]) -> tuple[str, list[str]]:
+def _gateway(host_ipv6, port_macs: dict[str, str]) -> str:
+    ref = host_ipv6.gateway_port()
+    if ref is None:
+        return _upper(str(host_ipv6.gateway))
+    if ref not in port_macs:
+        raise PatchError(f"gateway {ref}: MAC address of that port is needed (read it from PT first)")
+    return _upper("fe80::" + eui64_interface_id(port_macs[ref]))
+
+
+def apply_patches(xml: str, lab: Lab, macs: dict[str, str],
+                  port_macs: dict[str, str] | None = None) -> tuple[str, list[str]]:
+    """macs: host name -> MAC of its data port; port_macs: 'Device:Port' -> MAC (router gateways)."""
+    port_macs = port_macs or {}
     changes: list[str] = []
 
     def edit(name: str, fn):
@@ -147,8 +159,9 @@ def apply_patches(xml: str, lab: Lab, macs: dict[str, str]) -> tuple[str, list[s
         if name not in macs:
             raise PatchError(f"{name}: MAC address of its port is needed (read it from PT first)")
         addr = _host_address(lab, name, macs)
-        edit(name, lambda b: _host_ipv6(b, macs[name], addr, str(host.ipv6.gateway)))
-        changes.append(f"{name}: IPv6 {addr}/64 gateway {_upper(str(host.ipv6.gateway))}")
+        gw = _gateway(host.ipv6, port_macs)
+        edit(name, lambda b: _host_ipv6(b, macs[name], addr, gw))
+        changes.append(f"{name}: IPv6 {addr}/64 gateway {gw}")
 
     for name, server in lab.servers.items():
         if server.iot:

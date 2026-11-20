@@ -98,3 +98,13 @@ def test_unknown_section_still_rejected():
 def test_sections_check_device_names():
     msg = errors(BASE + "programs:\n  NOPE: {project: P, files: {main.py: 'x'}}\n")
     assert "programs: 'NOPE' is not in devices" in msg
+
+
+def test_ipv6_gateway_can_name_a_router_port():
+    lab = load_spec(BASE + 'hosts:\n  PC: {ipv6: {prefix: "2001:db8::/64", gateway: "SRV:GigabitEthernet0"}}\n')
+    assert lab.hosts["PC"].ipv6.gateway == "SRV:GigabitEthernet0"
+
+
+def test_ipv6_gateway_port_rules():
+    assert "gateway" in errors(BASE + 'hosts:\n  PC: {ipv6: {prefix: "2001:db8::/64", gateway: "nonsense"}}\n')
+    assert "R9" in errors(BASE + 'hosts:\n  PC: {ipv6: {prefix: "2001:db8::/64", gateway: "R9:GigabitEthernet0/0"}}\n')

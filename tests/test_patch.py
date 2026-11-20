@@ -133,3 +133,12 @@ def test_cloud_pair_needs_one_modem_side():
     lab = load_spec(CLOUD_LAB.replace("[Coaxial7, GigabitEthernet8]", "[GigabitEthernet8, GigabitEthernet9]"))
     with pytest.raises(PatchError, match="Coaxial or Modem"):
         apply_patches(cloud_xml(), lab, {})
+
+
+def test_gateway_router_port_becomes_its_eui64_link_local():
+    lab = load_spec(LAB.replace('gateway: "fe80::1"}}\n  MCU', 'gateway: "R1:GigabitEthernet0/0"}}\n  MCU')
+                    .replace("  - {name: LED, model: LED}", "  - {name: LED, model: LED}\n  - {name: R1, model: \"2911\"}"))
+    xml, changes = apply_patches(XML, lab, MACS, {"R1:GigabitEthernet0/0": "000A.F389.D001"})
+    assert "<IPV6_PORT_GATEWAY>FE80::20A:F3FF:FE89:D001</IPV6_PORT_GATEWAY>" in block(xml, "SRV")
+    with pytest.raises(PatchError, match="R1:GigabitEthernet0/0"):
+        apply_patches(XML, lab, MACS, {})

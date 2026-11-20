@@ -61,7 +61,24 @@ class Link(_Strict):
 class Ipv6Host(_Strict):
     prefix: IPv6Network
     address: IPv6Address | None = None   # None = EUI-64 from the device MAC
-    gateway: IPv6Address
+    # an IPv6 address, or a router port "Device:Port" = that port's EUI-64 link-local (computed
+    # from its MAC at patch time; PT rewrites an 'eui-64' global address after a manual link-local)
+    gateway: IPv6Address | str
+
+    @field_validator("gateway", mode="before")
+    @classmethod
+    def _gateway(cls, v):
+        try:
+            return IPv6Address(str(v))
+        except ValueError:
+            pass
+        dev, sep, port = str(v).partition(":")
+        if not (sep and dev.strip() and port.strip()) or ":" in port:
+            raise ValueError(f"gateway must be an IPv6 address or a router port 'Device:Port', got '{v}'")
+        return str(v)
+
+    def gateway_port(self) -> str | None:
+        return self.gateway if isinstance(self.gateway, str) else None
 
 
 class Host(_Strict):
@@ -211,6 +228,10 @@ def _cross_check(lab: Lab) -> list[str]:
             for dev in entries:
                 if dev not in names:
                     msgs.append(f"{section}: '{dev}' is not in devices")
+        for dev, host in lab.hosts.items():
+            ref = host.ipv6.gateway_port() if host.ipv6 else None
+            if ref and ref.split(":", 1)[0] not in names:
+                msgs.append(f"hosts.{dev}.ipv6.gateway: '{ref.split(':', 1)[0]}' is not in devices")
     iot_servers = {name for name, s in lab.servers.items() if s.iot}
     for dev, reg in lab.iot.items():
         if reg.server not in iot_servers:

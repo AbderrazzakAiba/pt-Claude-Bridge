@@ -89,7 +89,7 @@ ptb.catalog = function () {
 // ---- ({item, ok, error?, detail?}); a failing item never stops the others.
 
 var BOOTS = { 0: 1, 1: 1, 16: 1 };              // router, switch, L3 switch
-var SYSLOG = /^%[A-Z0-9_]+-\d-[A-Z0-9_]+:/;      // %LINK-5-CHANGED: ... is not an error
+var SYSLOG = /^%[A-Za-z0-9_]+-\d-[A-Z0-9_]+:/;      // %LINK-5-CHANGED: ... is not an error
 
 function device(name) {
     var d = ipc.network().getDevice(name);
@@ -436,5 +436,5 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.6";
+ptb.version = "0.3.7";
 return ptb.version;

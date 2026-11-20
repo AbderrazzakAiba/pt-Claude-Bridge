@@ -98,19 +98,16 @@ ios:
     interface GigabitEthernet0/0
      description ISP-City link
      ipv6 address 2001:DB8:E1::/64 eui-64
-     ipv6 address FE80::2 link-local
      ipv6 ospf 1 area 0
      no shutdown
     interface GigabitEthernet0/1
      description ISP-Grid link
      ipv6 address 2001:DB8:E2::/64 eui-64
-     ipv6 address FE80::2 link-local
      ipv6 ospf 1 area 0
      no shutdown
     interface GigabitEthernet0/2
      description Control network
      ipv6 address 2001:DB8:F1::/64 eui-64
-     ipv6 address FE80::1 link-local
      ipv6 ospf 1 area 0
      no shutdown
   City-R: |
@@ -122,13 +119,11 @@ ios:
     interface GigabitEthernet0/0
      description Smart City LAN
      ipv6 address 2001:DB8:C1::/64 eui-64
-     ipv6 address FE80::1 link-local
      ipv6 ospf 1 area 0
      no shutdown
     interface GigabitEthernet0/1
      description ISP-City link
      ipv6 address 2001:DB8:E1::/64 eui-64
-     ipv6 address FE80::1 link-local
      ipv6 ospf 1 area 0
      no shutdown
   Grid-R: |
@@ -140,13 +135,11 @@ ios:
     interface GigabitEthernet0/0
      description Smart Grid LAN
      ipv6 address 2001:DB8:A1::/64 eui-64
-     ipv6 address FE80::1 link-local
      ipv6 ospf 1 area 0
      no shutdown
     interface GigabitEthernet0/1
      description ISP-Grid link
      ipv6 address 2001:DB8:E2::/64 eui-64
-     ipv6 address FE80::1 link-local
      ipv6 ospf 1 area 0
      no shutdown
   City-SW: |
@@ -157,21 +150,23 @@ ios:
     hostname Ctrl-SW
 
 hosts:
-  # EUI-64: address = prefix + interface id built from each port's MAC (written by pt_lab_patch)
-  City-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
-  Grid-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
-  Admin-PC: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
-  Laptop: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "fe80::1"}}
-  Parking-MCU: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
-  Traffic-SBC: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
-  Webcam: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
-  Street-Light: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "fe80::1"}}
-  Grid-MCU: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
-  Solar-Panel: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
-  Solar-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
-  Wind-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
-  Wind-Turbine: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
-  Battery: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "fe80::1"}}
+  # EUI-64: address = prefix + interface id built from each port's MAC (written by pt_lab_patch).
+  # Gateway = the router port's EUI-64 link-local (routers keep MAC-derived link-locals: in PT a manual
+  # link-local also replaces the interface id of an 'eui-64' global address).
+  City-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "Core-R:GigabitEthernet0/2"}}
+  Grid-IoT-Server: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "Core-R:GigabitEthernet0/2"}}
+  Admin-PC: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "Core-R:GigabitEthernet0/2"}}
+  Laptop: {ipv6: {prefix: "2001:db8:f1::/64", gateway: "Core-R:GigabitEthernet0/2"}}
+  Parking-MCU: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "City-R:GigabitEthernet0/0"}}
+  Traffic-SBC: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "City-R:GigabitEthernet0/0"}}
+  Webcam: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "City-R:GigabitEthernet0/0"}}
+  Street-Light: {ipv6: {prefix: "2001:db8:c1::/64", gateway: "City-R:GigabitEthernet0/0"}}
+  Grid-MCU: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
+  Solar-Panel: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
+  Solar-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
+  Wind-Meter: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
+  Wind-Turbine: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
+  Battery: {ipv6: {prefix: "2001:db8:a1::/64", gateway: "Grid-R:GigabitEthernet0/0"}}
 
 servers:
   # lab accounts (placeholders for this TP, not real credentials)
