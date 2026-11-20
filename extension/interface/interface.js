@@ -1,6 +1,5 @@
 // Webview side: long-poll the bridge, hand jobs to the Script Engine, post results.
-// PTB_VERSION must match ptb.version (runtime.js) and ptbridge RUNTIME_VERSION.
-var PTB_VERSION = "0.1.0";
+// The runtime version is checked by the server itself (ptb.version), not by this page.
 var CB_URL = "http://127.0.0.1:54321";
 var cbToken = "";
 var cbPaused = false;
@@ -50,7 +49,7 @@ function poll() {
     if (!cbToken) { retry("red", "Paste the bridge token", 1000); return; }
     var x = new XMLHttpRequest();
     cbPoll = x;
-    x.open("GET", CB_URL + "/next?t=" + encodeURIComponent(cbToken) + "&v=" + PTB_VERSION, true);
+    x.open("GET", CB_URL + "/next?t=" + encodeURIComponent(cbToken), true);
     x.timeout = 25000;
     x.onload = function () {
         cbPoll = null;

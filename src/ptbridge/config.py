@@ -3,7 +3,7 @@ import os
 import secrets
 from pathlib import Path
 
-RUNTIME_VERSION = "0.1.0"
+RUNTIME_VERSION = "0.2.0"
 DEFAULT_PORT = 54321
 
 

@@ -9,6 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from ptbridge.config import RUNTIME_VERSION
 from ptbridge.client import PortInUseError, PTClient
+from ptbridge.runtime_install import ensure_runtime
 
 mcp = MCPServer("packet-tracer")
 
@@ -60,6 +61,23 @@ def _run(code: str, timeout: float = 30.0):
     return result.get("value")
 
 
+def _raw_run(code: str, timeout: float = 30.0) -> dict:
+    """client.run with connection errors mapped like _run, but ok:false passed through."""
+    try:
+        return _get_client().run(code, timeout)
+    except PortInUseError as e:
+        raise ToolError(str(e)) from e
+    except OSError as e:
+        raise ToolError(f"The bridge lost the connection ({e.__class__.__name__}: {e}). Try again.") from e
+
+
+def _ensure_runtime() -> str:
+    try:
+        return ensure_runtime(_raw_run)
+    except RuntimeError as e:
+        raise ToolError(str(e)) from e
+
+
 @mcp.tool()
 def pt_status() -> dict:
     """Bridge and Packet Tracer connection status, runtime version, device count."""
@@ -70,8 +88,13 @@ def pt_status() -> dict:
         time.sleep(0.2)  # bridge may have just started; give PT time to poll
         s = dict(client.status())
     s["expected_runtime"] = RUNTIME_VERSION
-    s["runtime_ok"] = s.get("runtime_version") == RUNTIME_VERSION
+    s["runtime_ok"] = False
     if s.get("connected"):
+        try:
+            s["runtime_version"] = _ensure_runtime()
+            s["runtime_ok"] = True
+        except ToolError as e:
+            s["runtime_error"] = str(e)
         try:
             s["device_count"] = _run("return ipc.network().getDeviceCount();", timeout=10)
         except ToolError as e:
@@ -95,6 +118,7 @@ def pt_inspect(path: str) -> dict:
             "Invalid path. Use a getter chain starting with ipc, e.g. "
             "ipc.network().getDevice('R1').getPortAt(0) (only get* methods, literal args)."
         )
+    _ensure_runtime()
     return {"path": path, "methods": _run(f"return ptb.methods({path});")}
 
 
@@ -112,6 +136,7 @@ def pt_eval(code: str, timeout: float = 30) -> dict:
 @mcp.tool()
 def pt_read_network() -> dict:
     """All devices (name, model, type, position, ports with IP/mask/link) and links."""
+    _ensure_runtime()
     return _run("return ptb.readNetwork();", timeout=60)
 
 

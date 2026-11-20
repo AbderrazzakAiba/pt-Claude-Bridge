@@ -17,8 +17,9 @@ sources in `extension/`. Verified on PT 9.0.1.0858, 2026-11-20 (Task 1).
      `Miscellaneous UI`, `IPC`, `Get Network Info`, `Change Network Info`, `Simulation`.
      Leave `Activity`, `Multiuser`, `User Preferences`, `File Operations` unchecked
      (File Operations = access to the real disk; not needed).
-3. **Script Engine > Import:** every `.js` file directly under `extension/` (Task 1: `main.js`;
-   from Task 7 also `runtime.js`).
+3. **Script Engine > Import:** `extension/main.js` only. (Since runtime 0.2.0 the `ptb` runtime
+   is not part of the `.pts`: the MCP server installs it into PT on connect, so runtime changes
+   never need a rebuild.)
 4. **Custom Interfaces > Import** (one file per click): `extension/interface/index.html`,
    `extension/interface/interface.js`.
 5. **Info > Export:** save to `extension/dist/<name>.pts`.
@@ -36,8 +37,11 @@ sources in `extension/`. Verified on PT 9.0.1.0858, 2026-11-20 (Task 1).
 
 ## Update
 
-Edit sources in `extension/`, then **Configure PT Script Modules > Edit** on the module,
-re-import the changed files (remove the old copy first), Export again, Stop/Start the module.
+Only needed when `extension/main.js` or `extension/interface/*` change (not for runtime changes).
+**Configure PT Script Modules > Edit** on the module; in each tab select the old copy of a changed
+file and press **-** to remove it, **Import** the new one (in Script Engine also remove a leftover
+`runtime.js`), bump the Version in General, **Info > Export** over the old `.pts`, then
+**Stop** and **Start** the module. The bridge token is kept.
 
 ## Remove
 

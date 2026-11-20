@@ -2,17 +2,28 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from ptbridge import server
+from ptbridge.config import RUNTIME_VERSION
 from ptbridge.server import pt_eval, pt_inspect, pt_read_network, pt_status
 
 
 class FakeClient:
-    def __init__(self, version="0.1.0", connected=True, results=None):
+    """Fake PTClient. Behaves like PT's runtime for version checks and installs."""
+
+    def __init__(self, version=RUNTIME_VERSION, connected=True, results=None):
         self.version, self.connected = version, connected
+        self.install_ok = True
         self.results = results or {}
         self.codes = []
 
     def run(self, code, timeout=30.0):
         self.codes.append(code)
+        if code.strip() == "return ptb.version;":
+            return {"ok": True, "value": self.version}
+        if f'ptb.version = "{RUNTIME_VERSION}"' in code:
+            if not self.install_ok:
+                return {"ok": False, "error": "SyntaxError: Parse error"}
+            self.version = RUNTIME_VERSION
+            return {"ok": True, "value": RUNTIME_VERSION}
         for key, result in self.results.items():
             if key in code:
                 return result
@@ -76,10 +87,24 @@ def test_inspect_rejects_non_getters(path, fake_client):
     assert fake_client.codes == []
 
 
-def test_status_flags_runtime_mismatch(fake_client):
-    fake_client.version = "0.0.9"
+def test_status_installs_outdated_runtime(fake_client):
+    fake_client.version = "boot"
     s = pt_status()
-    assert s["runtime_ok"] is False and s["expected_runtime"] == "0.1.0"
+    assert s["runtime_ok"] is True and s["runtime_version"] == RUNTIME_VERSION
+
+
+def test_status_flags_failed_runtime_install(fake_client):
+    fake_client.version, fake_client.install_ok = "boot", False
+    s = pt_status()
+    assert s["runtime_ok"] is False and "Parse error" in s["runtime_error"]
+    assert s["expected_runtime"] == RUNTIME_VERSION
+
+
+def test_tools_install_runtime_before_using_ptb(fake_client):
+    fake_client.version = "boot"
+    fake_client.results = {"ptb.readNetwork": {"ok": True, "value": {"devices": [], "links": []}}}
+    pt_read_network()
+    assert fake_client.version == RUNTIME_VERSION and fake_client.codes[-1] == "return ptb.readNetwork();"
 
 
 def test_status_connected_reports_device_count(fake_client):

@@ -1,9 +1,27 @@
 // Claude Bridge - PT 9 Script Module (Script Engine side).
 // The webview polls the local bridge and calls $se('ptbRunJob', jobJson).
-// Jobs run here with the `ptb` runtime (runtime.js); results go back via the webview.
+// Jobs run here with the `ptb` runtime (installed by the server); results go back via the webview.
 // `window` is a global on purpose: ptb._post uses window.webview.
 
 var CB_TITLE = "Claude Bridge";
+
+// Bootstrap runtime. The MCP server installs the full ptb runtime on top of this
+// object (it checks ptb.version and sends src/ptbridge/runtime/ptb.js when it differs).
+var ptb = {
+    version: "boot",
+
+    // Encode a result and hand it to the webview, which POSTs it to the bridge.
+    _post: function (id, result) {
+        var s;
+        try { s = JSON.stringify(result); }
+        catch (e) { s = JSON.stringify({ ok: true, value: String(result.value) }); }
+        var h = "";
+        for (var i = 0; i < s.length; i++) {
+            h += ("000" + s.charCodeAt(i).toString(16)).slice(-4);
+        }
+        window.webview.evaluateJavaScriptAsync("ptbPostResult('" + id + "','" + h + "')");
+    }
+};
 var CB_JOB_ID = /^[0-9a-f]{32}$/;
 
 function cbWindow() {
