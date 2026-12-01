@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>شرح الـ TP: Smart City و Smart Grid</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  :root { --ink:#1d2433; --muted:#5b6475; --accent:#1f5fbf; --city:#1f7a4d; --grid:#b26a00; --ctrl:#1f5fbf; --soft:#f3f6fb; --line:#d5dbe6; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color:var(--ink); font-size:11.5pt; line-height:1.75; margin:0; }
+  h1 { font-size:22pt; margin:0 0 4px; color:var(--accent); }
+  h2 { font-size:15pt; margin:22px 0 8px; padding-bottom:4px; border-bottom:2px solid var(--accent); color:var(--accent); page-break-after:avoid; }
+  h3 { font-size:12.5pt; margin:14px 0 4px; page-break-after:avoid; }
+  p { margin:6px 0; }
+  .sub { color:var(--muted); margin-bottom:14px; }
+  .ltr, code, .mono { direction:ltr; unicode-bidi:embed; font-family: Consolas, "Courier New", monospace; }
+  code { background:#eef1f6; padding:0 4px; border-radius:3px; font-size:10pt; }
+  pre { direction:ltr; text-align:left; background:#0f1726; color:#e6edf7; padding:10px 12px; border-radius:6px; font-size:9.5pt; line-height:1.45; white-space:pre-wrap; page-break-inside:avoid; }
+  table { width:100%; border-collapse:collapse; margin:8px 0; font-size:10.5pt; page-break-inside:avoid; }
+  th, td { border:1px solid var(--line); padding:5px 8px; vertical-align:top; text-align:right; }
+  th { background:var(--soft); }
+  .box { background:var(--soft); border-right:4px solid var(--accent); padding:8px 12px; margin:10px 0; border-radius:4px; page-break-inside:avoid; }
+  .warn { border-right-color:#c0392b; background:#fdf1ef; }
+  .ok { border-right-color:var(--city); background:#eef8f2; }
+  .tag { display:inline-block; padding:0 8px; border-radius:10px; font-size:9.5pt; color:#fff; }
+  .t-city{background:var(--city)} .t-grid{background:var(--grid)} .t-ctrl{background:var(--ctrl)}
+  ol, ul { margin:4px 0; padding-right:22px; }
+  .steps li { margin-bottom:3px; }
+  .page { page-break-before:always; }
+  svg text { font-family:"Segoe UI", Tahoma, Arial, sans-serif; }
+  .cover { border:2px solid var(--accent); border-radius:8px; padding:18px; margin-bottom:10px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>شرح الـ TP: المدينة الذكية والشبكة الكهربائية الذكية</h1>
+  <div class="sub">Intero TP: Design and Simulation of IoT Systems (Smart City and Smart Grid) with Packet Tracer<br>
+  Master 2 IoT &amp; Cybersécurité، جامعة الوادي، 2025–2026. الطالب: عبد الرزاق عائبة<br>
+  الملف: <span class="ltr">TP_SmartCity_SmartGrid_Aiba.pkt</span>، و Cisco Packet Tracer 9.0.1</div>
+  <p>هذه الوثيقة للفهم: ماذا يطلب الـ TP، كيف بُنيت الشبكة، ماذا يفعل كل جهاز، ولماذا اتُّخذ كل قرار، وكيف تعرضه أمام الأستاذ.</p>
+</div>
+
+<h2>1. ماذا يطلب الـ TP؟</h2>
+<p>محاكاة <b>شبكتَي IoT</b>: مدينة ذكية، وشبكة كهرباء ذكية. كل منهما متصلة بـ<b>شبكة تحكم مركزية</b> تُراقَب منها الأجهزة عن بعد.</p>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:48%">الشرط في نص الـ TP</th><th>معناه ببساطة</th></tr>
+  <tr><td>1</td><td>Manual global unicast IPv6 in <b>EUI-64</b> format derived from the MAC</td><td>كل جهاز يأخذ عنوان IPv6 يُحسب من عنوان MAC الخاص به</td></tr>
+  <tr><td>2</td><td>A different IPv6 <b>prefix</b> for each network</td><td>كل شبكة لها بادئة (رقم شبكة) خاصة</td></tr>
+  <tr><td>3</td><td>Only <b>GigabitEthernet</b> links</td><td>كل الروابط بسرعة 1 Gbps</td></tr>
+  <tr><td>4</td><td>Each IoT network reaches the control network via <b>its own ISP cloud</b></td><td>لكل شبكة IoT مزوّد إنترنت (سحابة) خاص يوصلها بشبكة التحكم</td></tr>
+  <tr><td>5</td><td>Remote monitoring/control through <b>HTTP registration on IoT Servers</b> + end-user devices</td><td>الأجهزة تُسجَّل على خادمَي IoT، ونراقبها من متصفح حاسوب</td></tr>
+  <tr><td>6</td><td>IoT controllers work through <b>programming scripts</b></td><td>المتحكمات (MCU/SBC) تعمل ببرامج Python</td></tr>
+</table>
+<p>والأنظمة الذكية المطلوبة ثلاثة: <span class="tag t-city">Smart Parking</span> <span class="tag t-city">Smart Traffic</span> <span class="tag t-grid">Smart Grid</span>.</p>
+
+<h2>2. الطوبولوجيا: ثلاث شبكات</h2>
+<svg viewBox="0 0 760 330" width="100%" xmlns="http://www.w3.org/2000/svg" direction="ltr">
+  <defs><style>.n{fill:#fff;stroke-width:2;rx:6}.t{font-size:12px;fill:#1d2433;text-anchor:middle}.s{font-size:10px;fill:#5b6475;text-anchor:middle}</style></defs>
+  <rect x="5" y="5" width="225" height="320" rx="10" fill="#eef8f2" stroke="#1f7a4d"/>
+  <text x="117" y="25" class="t" style="font-weight:bold;fill:#1f7a4d">Smart City LAN</text><text x="117" y="40" class="s">2001:DB8:C1::/64</text>
+  <rect x="267" y="5" width="225" height="320" rx="10" fill="#eef3fb" stroke="#1f5fbf"/>
+  <text x="380" y="25" class="t" style="font-weight:bold;fill:#1f5fbf">Control Network</text><text x="380" y="40" class="s">2001:DB8:F1::/64</text>
+  <rect x="530" y="5" width="225" height="320" rx="10" fill="#fdf5ea" stroke="#b26a00"/>
+  <text x="642" y="25" class="t" style="font-weight:bold;fill:#b26a00">Smart Grid LAN</text><text x="642" y="40" class="s">2001:DB8:A1::/64</text>
+  <!-- routers -->
+  <rect class="n" x="72" y="55" width="90" height="30" stroke="#1f7a4d"/><text x="117" y="75" class="t">City-R</text>
+  <rect class="n" x="335" y="55" width="90" height="30" stroke="#1f5fbf"/><text x="380" y="75" class="t">Core-R</text>
+  <rect class="n" x="597" y="55" width="90" height="30" stroke="#b26a00"/><text x="642" y="75" class="t">Grid-R</text>
+  <!-- isp -->
+  <ellipse cx="248" cy="70" rx="30" ry="16" fill="#fff" stroke="#888"/><text x="248" y="74" class="s">ISP-City</text>
+  <ellipse cx="511" cy="70" rx="30" ry="16" fill="#fff" stroke="#888"/><text x="511" y="74" class="s">ISP-Grid</text>
+  <line x1="162" y1="70" x2="218" y2="70" stroke="#333" stroke-width="2"/>
+  <line x1="278" y1="70" x2="335" y2="70" stroke="#333" stroke-width="2" stroke-dasharray="5 3"/>
+  <line x1="425" y1="70" x2="481" y2="70" stroke="#333" stroke-width="2" stroke-dasharray="5 3"/>
+  <line x1="541" y1="70" x2="597" y2="70" stroke="#333" stroke-width="2"/>
+  <text x="248" y="100" class="s">E1 + modem</text><text x="511" y="100" class="s">E2 + modem</text>
+  <!-- switches -->
+  <rect class="n" x="72" y="115" width="90" height="28" stroke="#1f7a4d"/><text x="117" y="134" class="t">City-SW</text>
+  <rect class="n" x="335" y="115" width="90" height="28" stroke="#1f5fbf"/><text x="380" y="134" class="t">Ctrl-SW</text>
+  <rect class="n" x="597" y="115" width="90" height="28" stroke="#b26a00"/><text x="642" y="134" class="t">Grid-SW</text>
+  <line x1="117" y1="85" x2="117" y2="115" stroke="#333" stroke-width="2"/><line x1="380" y1="85" x2="380" y2="115" stroke="#333" stroke-width="2"/><line x1="642" y1="85" x2="642" y2="115" stroke="#333" stroke-width="2"/>
+  <!-- city devices -->
+  <text x="117" y="168" class="t">Parking-MCU · Traffic-SBC</text>
+  <text x="117" y="186" class="t">Webcam · Street-Light</text>
+  <text x="117" y="214" class="s">(I/O) Metal-Sensor ×2 · RGB LED ×2</text>
+  <text x="117" y="230" class="s">Photo-Sensor · Old-Car</text>
+  <!-- ctrl -->
+  <text x="380" y="168" class="t">City-IoT-Server</text>
+  <text x="380" y="186" class="t">Grid-IoT-Server</text>
+  <text x="380" y="204" class="t">Admin-PC · Laptop</text>
+  <!-- grid -->
+  <text x="642" y="168" class="t">Grid-MCU · Battery</text>
+  <text x="642" y="186" class="t">Solar-Panel · Wind-Turbine</text>
+  <text x="642" y="204" class="t">Solar-Meter · Wind-Meter</text>
+  <text x="380" y="290" class="s">OSPFv3 area 0 between City-R, Core-R and Grid-R — dashed line = coax + cable modem</text>
+</svg>
+
+<table>
+  <tr><th>النوع</th><th>الأجهزة</th><th>الدور</th></tr>
+  <tr><td>موجّهات 2911</td><td class="ltr">City-R, Core-R, Grid-R</td><td>توجيه IPv6 بين الشبكات الثلاث بـ OSPFv3</td></tr>
+  <tr><td>مبدّلات <span class="ltr">3650-24PS</span></td><td class="ltr">City-SW, Ctrl-SW, Grid-SW</td><td>توصيل الأجهزة داخل كل شبكة (كل المنافذ Gigabit)</td></tr>
+  <tr><td>سحابتا ISP + مودم</td><td class="ltr">ISP-City + CM-City, ISP-Grid + CM-Grid</td><td>مزوّد الإنترنت بين كل شبكة IoT وشبكة التحكم</td></tr>
+  <tr><td>خادما IoT</td><td class="ltr">City-IoT-Server, Grid-IoT-Server</td><td>تسجيل الأجهزة، وصفحة ويب للمراقبة والتحكم</td></tr>
+  <tr><td>أجهزة المستخدم</td><td class="ltr">Admin-PC, Laptop</td><td>فتح صفحات خوادم IoT بالمتصفح</td></tr>
+</table>
+
+<h2 class="page">3. عناوين IPv6 بصيغة EUI-64</h2>
+<h3>البادئات</h3>
+<table>
+  <tr><th>الشبكة</th><th>البادئة</th></tr>
+  <tr><td>المدينة الذكية</td><td class="ltr">2001:DB8:C1::/64</td></tr>
+  <tr><td>الشبكة الكهربائية</td><td class="ltr">2001:DB8:A1::/64</td></tr>
+  <tr><td>شبكة التحكم</td><td class="ltr">2001:DB8:F1::/64</td></tr>
+  <tr><td>رابط ISP المدينة (City-R ↔ Core-R)</td><td class="ltr">2001:DB8:E1::/64</td></tr>
+  <tr><td>رابط ISP الكهرباء (Grid-R ↔ Core-R)</td><td class="ltr">2001:DB8:E2::/64</td></tr>
+</table>
+
+<h3>كيف يُحسب العنوان من MAC (مثال Admin-PC)</h3>
+<p>عنوان IPv6 فيه 128 بت: <b>64 بت للبادئة</b> (الشبكة)، و<b>64 بت لمعرّف الجهاز</b> (Interface ID). في EUI-64 يُبنى معرّف الجهاز من الـ MAC (48 بت):</p>
+<table>
+  <tr><th style="width:30%">الخطوة</th><th>النتيجة</th></tr>
+  <tr><td>عنوان MAC</td><td class="ltr">000A.F391.351D</td></tr>
+  <tr><td>1. نقسمه إلى نصفين</td><td class="ltr">000AF3 | 91351D</td></tr>
+  <tr><td>2. نضع FFFE في الوسط</td><td class="ltr">000A:F3<b>FF:FE</b>91:351D</td></tr>
+  <tr><td>3. نقلب البت السابع من أول بايت</td><td class="ltr"><b>00</b> = 0000 0000 → 0000 00<b>1</b>0 = <b>02</b> → 020A:F3FF:FE91:351D</td></tr>
+  <tr><td>4. نضيف البادئة</td><td class="ltr"><b>2001:DB8:F1:0:</b>20A:F3FF:FE91:351D</td></tr>
+</table>
+<div class="box">لماذا EUI-64؟ لأن الـ MAC فريد عالمياً، فالعنوان الناتج فريد أيضاً دون الحاجة إلى خادم DHCP، ويمكن معرفة صاحب العنوان من الـ MAC.</div>
+
+<h3>على الموجّهات</h3>
+<pre>interface GigabitEthernet0/0
+ ipv6 address 2001:DB8:C1::/64 eui-64    ! the router computes the ID from its own MAC</pre>
+<div class="box warn"><b>ملاحظة مهمة (قد يسأل عنها الأستاذ):</b> لم نضع <code>FE80::1</code> يدوياً على الموجّهات. في Packet Tracer، إذا وضعتَ link-local يدوياً فإنه يغيّر أيضاً نهاية العنوان العام، فيصبح <code>2001:DB8:C1::1</code> بدل العنوان المحسوب من الـ MAC، وهذا يخالف شرط EUI-64. لذلك بقي link-local للموجّه محسوباً من الـ MAC، و<b>بوابة كل جهاز هي عنوان link-local للموجّه</b>، مثل <code>FE80::260:5CFF:FEA8:6601</code> لـ City-R.</div>
+
+<h3>بعض العناوين الفعلية في الملف</h3>
+<table>
+  <tr><th>الجهاز</th><th>عنوان IPv6</th></tr>
+  <tr><td>City-IoT-Server</td><td class="ltr">2001:DB8:F1:0:230:A3FF:FE1D:715C</td></tr>
+  <tr><td>Grid-IoT-Server</td><td class="ltr">2001:DB8:F1:0:201:97FF:FE2A:B191</td></tr>
+  <tr><td>Admin-PC</td><td class="ltr">2001:DB8:F1:0:20A:F3FF:FE91:351D</td></tr>
+  <tr><td>Parking-MCU</td><td class="ltr">2001:DB8:C1:0:290:CFF:FEAA:866B</td></tr>
+  <tr><td>Grid-MCU</td><td class="ltr">2001:DB8:A1:0:201:96FF:FE99:5A22</td></tr>
+  <tr><td>City-R G0/0</td><td class="ltr">2001:DB8:C1:0:260:5CFF:FEA8:6601</td></tr>
+</table>
+
+<h2 class="page">4. التوجيه بـ OSPFv3</h2>
+<p>الشبكات الثلاث مختلفة، فيجب أن تعرف الموجّهات الطريق بينها. استعملنا <b>OSPFv3</b>، وهو نسخة OSPF الخاصة بـ IPv6: كل موجّه يعلن شبكاته للآخرين، فيتعلّم كلٌّ منهم المسارات تلقائياً.</p>
+<pre>ipv6 unicast-routing          ! enable IPv6 routing
+ipv6 router ospf 1
+ router-id 1.1.1.1            ! required: no IPv4 address to pick an ID from
+interface GigabitEthernet0/0
+ ipv6 ospf 1 area 0           ! announce this network in area 0</pre>
+<p>معرّفات الموجّهات: City-R = <code>1.1.1.1</code>، Grid-R = <code>2.2.2.2</code>، Core-R = <code>3.3.3.3</code>. الـ router-id ضروري لأنه لا توجد عناوين IPv4 يأخذ منها OSPF معرّفه تلقائياً.</p>
+
+<h2>5. لماذا سحابة ومعها مودم؟</h2>
+<p>في Packet Tracer، السحابة (Cloud-PT) <b>لا تستطيع ربط منفذ Ethernet بمنفذ Ethernet آخر</b>. تربط فقط Ethernet بخط <b>DSL</b> أو بخط <b>Cable</b> (كابل محوري). لذلك مثّلنا كل ISP كما في الواقع:</p>
+<pre>City-R (Gig0/1) ── ISP-City (Gig8)  ⇄  ISP-City (Coaxial7) ── coax ── cable modem ── Core-R (Gig0/0)</pre>
+<div class="box">داخل السحابة: الإعداد <code>Coaxial7 ↔ GigabitEthernet8</code> (نوع Cable). منافذ الموجّهات كلها GigabitEthernet، والجزء الوحيد غير الـ Gigabit هو الكابل المحوري والمودم، وهذا قيد في البرنامج وليس اختياراً.</div>
+
+<h2 class="page">6. الأنظمة الذكية الثلاثة</h2>
+
+<h3><span class="tag t-city">Smart Parking</span> الموقف الذكي</h3>
+<table>
+  <tr><th>الجهاز</th><th>الدور</th><th>التوصيل</th></tr>
+  <tr><td>Metal-Sensor-1 / 2</td><td>يكشف هيكل السيارة المعدني فوقه</td><td class="ltr">A0 → MCU A0 / A1</td></tr>
+  <tr><td>Parking-LED-1 / 2 (RGB)</td><td>أحمر = مشغول، أخضر = فارغ</td><td class="ltr">MCU D0,D1 → LED-1 ; D2,D3 → LED-2</td></tr>
+  <tr><td>Parking-MCU</td><td>المتحكم (يقرأ ويقرّر ويرسل للخادم)</td><td>Gigabit → City-SW</td></tr>
+  <tr><td>Old-Car</td><td>السيارة، أُعطيت خاصية <code>ALLOY=80</code> (معدن)</td><td>—</td></tr>
+</table>
+<p><b>المنطق:</b> المتحكم يقرأ كل ثانية قيمة كل حساس. إذا كانت القيمة أكبر من 50 فالمكان <b>مشغول</b> والـ LED <b>أحمر</b>، وإلا فالمكان <b>فارغ</b> والـ LED <b>أخضر</b>. ثم يرسل الحالة "Space 1/2: Free/Occupied" إلى City-IoT-Server.</p>
+<div class="box">حساس المعدن يرى فقط مربعاً صغيراً فوقه (36 × 70 بكسل من زاويته العليا اليسرى)، فيجب أن تكون السيارة <b>فوق</b> الحساس لا بجانبه. هذا منطقي في الواقع، لأن الحساس يوضع في أرضية المكان.</div>
+
+<h3><span class="tag t-city">Smart Traffic</span> المرور الذكي (الإنارة)</h3>
+<table>
+  <tr><th>الجهاز</th><th>الدور</th><th>التوصيل</th></tr>
+  <tr><td>Webcam</td><td>الكاميرا: الكشف بالصورة</td><td class="ltr">D0 ↔ SBC D0</td></tr>
+  <tr><td>Photo-Sensor</td><td>هل الجو مظلم؟ (مضيء إذا تجاوز الضوء 20%)</td><td class="ltr">D0 → SBC D1</td></tr>
+  <tr><td>Street-Light</td><td>مصباح الشارع (Off / Dim / On)</td><td class="ltr">SBC D2 → D0</td></tr>
+  <tr><td>Traffic-SBC</td><td>المتحكم</td><td>Gigabit → City-SW</td></tr>
+</table>
+<p><b>المنطق:</b> المتحكم يشغّل الكاميرا، ويفحص هل توجد سيارة في مجال رؤيتها، ويقرأ حساس الضوء.</p>
+<table>
+  <tr><th>سيارة؟</th><th>ظلام؟</th><th>المصباح</th></tr>
+  <tr><td>نعم</td><td>نعم</td><td><b>يشتعل</b></td></tr>
+  <tr><td>نعم</td><td>لا (نهار)</td><td>منطفئ</td></tr>
+  <tr><td>لا</td><td>أيّاً كان</td><td>منطفئ</td></tr>
+</table>
+<div class="box">بعد الاشتعال يبقى المصباح مضاءً ما دامت السيارة موجودة. السبب أن ضوء المصباح نفسه يصل إلى حساس الضوء، فبدون هذه القاعدة سيظن المتحكم أن الجو صار مضيئاً، فيطفئ المصباح، ثم يعود الظلام فيشعله، وهكذا يومض دون توقف.</div>
+<div class="box warn"><b>لماذا "Light" وليس "Street Lamp"؟</b> جهاز Street Lamp في Packet Tracer يعمل وحده بحساسات داخلية ولا يقبل أي أمر من متحكم. الـ TP يطلب متحكماً يتحكم في الإنارة، لذلك استعملنا جهاز <b>Light</b> القابل للتحكم وسمّيناه Street-Light.</div>
+
+<h3 class="page"><span class="tag t-grid">Smart Grid</span> الشبكة الكهربائية الذكية</h3>
+<pre>Solar-Panel ── Solar-Meter ──┐
+                             ├──► Grid-MCU ──► Battery
+Wind-Turbine ─ Wind-Meter ───┘   (chooses the source)</pre>
+<table>
+  <tr><th>الجهاز</th><th>الدور</th></tr>
+  <tr><td>Solar-Panel</td><td>ينتج طاقة حسب الشمس (Sunlight في البيئة)</td></tr>
+  <tr><td>Wind-Turbine</td><td>ينتج طاقة حسب سرعة الرياح (Wind Speed)</td></tr>
+  <tr><td>Solar-Meter / Wind-Meter</td><td>عدّادان يقيسان إنتاج كل مصدر</td></tr>
+  <tr><td>Grid-MCU</td><td>يقارن العدّادين ويختار المصدر</td></tr>
+  <tr><td>Battery</td><td>تُشحن من المصدر المختار</td></tr>
+</table>
+<p><b>المنطق:</b> المتحكم يشحن البطارية من <b>المصدر الذي ينتج أكثر</b>، أي الأكفأ في تلك اللحظة. إذا تساوى المصدران يختار الشمس، وإذا لم ينتج أيٌّ منهما فلا شحن ("None"). ثم يرسل القيم والمصدر المختار ("Charging source") إلى Grid-IoT-Server.</p>
+<div class="box">أجهزة الطاقة في PT ترسل قيمها على سلّم <b>لوغاريتمي</b> (القيمة الكبيرة تمثل طاقة أكبر بكثير)، فالمقارنة بين القيم تعطي نفس النتيجة كالمقارنة بين الواطات. ليلاً تكون الشمس صفراً، فيظهر "Solar 0 W".</div>
+
+<h2>7. التسجيل على خوادم IoT والمراقبة عن بعد</h2>
+<table>
+  <tr><th>الخادم</th><th>العنوان في المتصفح</th><th>الدخول</th><th>الأجهزة المسجّلة</th></tr>
+  <tr><td>City-IoT-Server</td><td class="ltr">http://[2001:DB8:F1:0:230:A3FF:FE1D:715C]</td><td class="ltr">city-admin / City.IoT.2026</td><td>Parking-MCU، Traffic-SBC، Webcam، Street-Light</td></tr>
+  <tr><td>Grid-IoT-Server</td><td class="ltr">http://[2001:DB8:F1:0:201:97FF:FE2A:B191]</td><td class="ltr">grid-admin / Grid.IoT.2026</td><td>Grid-MCU، Solar-Panel، Wind-Turbine، Solar-Meter، Wind-Meter، Battery</td></tr>
+</table>
+<p>كل جهاز مضبوط على "Remote Server" بعنوان خادمه. الحساسات التي لا تملك كرت شبكة (حساس المعدن، والـ LED، وحساس الضوء) <b>تُراقَب عبر متحكمها</b>: المتحكم يرسل حالتها إلى الخادم، مثل "Space 1"، و"Car detected"، و"Dark".</p>
+<div class="box">الأقواس المربعة <code>[ ]</code> ضرورية في المتصفح عند كتابة عنوان IPv6.</div>
+
+<h2 class="page">8. كيف تعرض الـ TP أمام الأستاذ (وماذا يُثبت كل عرض)</h2>
+<table>
+  <tr><th style="width:20%">العرض</th><th style="width:36%">ماذا تفعل</th><th>ماذا يُثبت / ماذا تقول</th></tr>
+  <tr><td>الموقف</td><td>اسحب السيارة <b>فوق</b> Metal-Sensor-2</td><td>LED-2 يصبح أحمر، وLED-1 أخضر. "الحساس يكشف، والمتحكم يقرّر بالسكربت، والـ LED يُعلم السائق."</td></tr>
+  <tr><td>الإنارة</td><td>اسحب السيارة أمام الكاميرا</td><td>ليلاً يشتعل المصباح، ونهاراً يبقى منطفئاً، وهذا صحيح. "الإنارة تشتعل فقط عند الحاجة: سيارة + ظلام."</td></tr>
+  <tr><td>المراقبة عن بعد</td><td>Admin-PC، ثم Desktop، ثم Web Browser، ثم عنوان الخادم</td><td>تتغير الحالات مباشرة عند تحريك السيارة. "البيانات تمرّ من شبكة IoT عبر الـ ISP إلى شبكة التحكم."</td></tr>
+  <tr><td>الشبكة الكهربائية</td><td>صفحة Grid-IoT-Server</td><td>"Charging source": Solar أو Wind أو None، حسب البيئة (Environment).</td></tr>
+  <tr><td>التوجيه</td><td>Core-R: <code>show ipv6 ospf neighbor</code></td><td>جاران في حالة <b>FULL</b> (1.1.1.1 و 2.2.2.2)، أي أن OSPFv3 يعمل عبر السحابتين.</td></tr>
+  <tr><td>المسارات</td><td>Core-R: <code>show ipv6 route ospf</code></td><td>مساران متعلَّمان نحو <code>2001:DB8:C1::/64</code> و <code>2001:DB8:A1::/64</code>.</td></tr>
+  <tr><td>EUI-64</td><td>Admin-PC: <code>ipconfig</code> ثم قارن بالـ MAC</td><td>نهاية العنوان <code>20A:F3FF:FE91:351D</code> محسوبة من الـ MAC <code>000A.F391.351D</code>.</td></tr>
+  <tr><td>الاتصال</td><td>Admin-PC: <code>ping 2001:DB8:C1:0:290:CFF:FEAA:866B</code></td><td>الردّ يصل من Parking-MCU في شبكة المدينة.</td></tr>
+</table>
+
+<h2>9. نتائج الفحص</h2>
+<div class="box ok">
+<ul>
+  <li>ping6 من Admin-PC نحو 16 جهازاً (3 موجّهات، وخادمان، وLaptop، و3 متحكمات، و7 أجهزة IoT): <b>نجح نحوها كلها</b>.</li>
+  <li>OSPFv3: الجيران في حالة FULL عبر السحابتين.</li>
+  <li><b>10/10</b> أجهزة مسجّلة على خادمَي IoT، وصفحة الويب تعمل من Admin-PC عبر IPv6.</li>
+  <li>الموقف: الـ LED أحمر عند وجود السيارة وأخضر عند مغادرتها.</li>
+  <li>الإنارة: تشتعل مع سيارة في الظلام، وتبقى منطفئة في النهار أو بلا سيارة.</li>
+  <li>الطاقة: المتحكم بدّل نحو الرياح حين كانت أقوى، ونحو "None" حين لم يكن إنتاج.</li>
+</ul></div>
+
+<h2>10. الأمن (مهم لتخصصك)</h2>
+<p><b>نقاط ضعف موجودة في هذه المحاكاة</b> (يجب ذكرها بصراحة):</p>
+<ul>
+  <li>التسجيل وصفحة الويب عبر <b>HTTP غير مشفّر</b>، فكلمات المرور تمرّ واضحة.</li>
+  <li>OSPFv3 <b>بلا مصادقة</b>، فأي موجّه دخيل قد يعلن مسارات كاذبة.</li>
+  <li>كلمات المرور قيم مختبر فقط.</li>
+</ul>
+<p><b>تحسينات مقترحة لشبكة حقيقية:</b></p>
+<ul>
+  <li><b>HTTPS</b> على خوادم IoT.</li>
+  <li>مصادقة OSPFv3 بـ <b>IPsec</b>.</li>
+  <li><b>ACL IPv6</b> على Core-R تسمح بالوصول إلى خوادم IoT فقط من شبكات IoT وأجهزة الإدارة.</li>
+  <li><code>enable secret</code> و <b>SSH</b> بدل Telnet على الموجّهات.</li>
+  <li>عزل أجهزة IoT في <b>VLAN</b> خاصة، لأن جهاز IoT مخترَق يجب ألا يصل إلى شبكة التحكم بحرية.</li>
+</ul>
+
+<h2>11. أسئلة محتملة من الأستاذ وأجوبتها</h2>
+<table>
+  <tr><th style="width:38%">السؤال</th><th>الجواب</th></tr>
+  <tr><td>لماذا EUI-64 وليس DHCPv6؟</td><td>شرط في الـ TP. كما أنه يضمن عنواناً فريداً مشتقاً من الـ MAC دون خادم.</td></tr>
+  <tr><td>لماذا البوابة عنوان FE80 طويل؟</td><td>لأن الـ link-local اليدوي في PT يفسد عنوان EUI-64 العام، فتركنا link-local الموجّه محسوباً من الـ MAC.</td></tr>
+  <tr><td>لماذا يوجد مودم؟ أين Gigabit هنا؟</td><td>Cloud-PT لا يربط Ethernet بـ Ethernet، بل فقط Cable أو DSL بـ Ethernet. منافذ الموجّهات Gigabit، والكابل المحوري قيد في البرنامج.</td></tr>
+  <tr><td>لماذا router-id يدوي؟</td><td>لا توجد عناوين IPv4، وOSPFv3 يحتاج معرّفاً بصيغة 32 بت.</td></tr>
+  <tr><td>كيف تُراقَب الحساسات التي ليس لها شبكة؟</td><td>عبر المتحكم: يقرأها ويرسل حالتها إلى خادم IoT.</td></tr>
+  <tr><td>ما معنى "الكشف بالصورة"؟</td><td>الكاميرا تعمل، والمتحكم يفحص هل توجد سيارة في مجال رؤيتها.</td></tr>
+  <tr><td>كيف يختار المتحكم المصدر الأكفأ؟</td><td>يقارن قراءتَي العدّادين ويشحن البطارية من الأعلى إنتاجاً.</td></tr>
+</table>
+
+</body>
+</html>
