@@ -464,5 +464,49 @@ ptb.listPrograms = function (name) {
 ptb.runProgram = function (name, project) { return device(name).runProject(project, true); };
 ptb.programOutput = function (name) { return String(device(name).getProgrammingSerialOutputs()); };
 
-ptb.version = "0.3.9";
+// Wi-Fi access points / Home Gateways (WirelessServer). Security ints: ptbridge.wifi.SECURITY.
+// Keys never appear in results.
+ptb.configureWireless = function (items) {
+    return each(items, function (it) { return it.device; }, function (it) {
+        var d = device(it.device);
+        var s = attempt(function () { return d.getProcess("WirelessServer"); }, null);
+        if (!s) { throw new Error(it.device + " has no wireless access point"); }
+        if (it.key) {
+            var kp = it.auth === 1 ? s.getWepProcess() : s.getWpaProcess();
+            kp.setKey(it.key);
+        }
+        s.setEncryptType(it.encrypt);
+        s.setAuthenType(it.auth);
+        s.setSsid(it.ssid);
+        if (it.channel) { s.setStandardChannel(it.channel); }
+        return { ok: true, detail: { ssid: it.ssid } };
+    });
+};
+
+// Live associations. Note: PT updates them only when a device is created or a file is opened.
+ptb.wirelessStatus = function (names) {
+    var aps = [], clients = [];
+    for (var i = 0; i < names.length; i++) {
+        var d = ipc.network().getDevice(names[i]);
+        if (!d) { continue; }
+        var s = attempt(function () { return d.getProcess("WirelessServer"); }, null);
+        var c = attempt(function () { return d.getProcess("WirelessClient"); }, null);
+        if (s) {
+            var macs = [];
+            var n = attempt(function () { return d.getPortCount(); }, 0);
+            for (var j = 0; j < n; j++) {
+                var m = attempt(function () { return String(d.getPortAt(j).getMacAddress()); }, "");
+                if (m) { macs.push(m); }
+            }
+            aps.push({ device: names[i], ssid: String(s.getSsid()), macs: macs });
+        } else if (c) {
+            var ap = attempt(function () { return c.getCurrentApMac(); }, null);
+            ap = (ap === undefined || ap === null || String(ap) === "" || String(ap) === "undefined") ? null : String(ap);
+            clients.push({ device: names[i], ssid: String(c.getSsid()), ap_mac: ap });
+        }
+    }
+    return { aps: aps, clients: clients };
+};
+
+ptb.version = "0.4.0";
 return ptb.version;

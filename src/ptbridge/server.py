@@ -185,6 +185,7 @@ def _catalog() -> Catalog:
 def _counts(lab: Lab) -> list[dict]:
     counts = {"devices": len(lab.devices), "modules": sum(len(d.modules) for d in lab.devices),
               "links": len(lab.links), "ios": len(lab.ios), "hosts": len(lab.hosts),
+              "wireless": len(lab.wireless.access_points) if lab.wireless else 0,
               "programs": len(lab.programs)}
     return [{"name": n, "count": counts[n]} for n in STEP_FUNCS if counts[n]]
 

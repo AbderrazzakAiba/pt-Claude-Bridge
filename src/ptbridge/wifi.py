@@ -10,3 +10,15 @@ SECURITY: dict[str, tuple[int, int]] = {
     "wpa-psk": (2, 4),
     "wpa2-psk": (4, 4),
 }
+
+
+def ap_items(lab) -> list[dict]:
+    """Build-step items for the access points / Home Gateways of `lab` (ptb.configureWireless)."""
+    if not lab.wireless:
+        return []
+    items = []
+    for dev, ap in lab.wireless.access_points.items():
+        auth, encrypt = SECURITY[ap.security]
+        items.append({"device": dev, "ssid": ap.ssid, "auth": auth, "encrypt": encrypt,
+                      "key": ap.key if ap.security != "open" else None, "channel": ap.channel})
+    return items

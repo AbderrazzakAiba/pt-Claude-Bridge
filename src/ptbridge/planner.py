@@ -5,12 +5,16 @@ from typing import Literal
 
 from ptbridge.catalog import LINK_TYPES, Catalog
 from ptbridge.spec import Lab, SpecError
+from ptbridge.wifi import ap_items
 
-StepName = Literal["devices", "modules", "links", "ios", "hosts", "programs"]
+StepName = Literal["devices", "modules", "links", "ios", "hosts", "wireless", "programs"]
 STEP_FUNCS: dict[str, str] = {
     "devices": "addDevices", "modules": "addModules", "links": "addLinks",
-    "ios": "configureIos", "hosts": "configureHosts", "programs": "writePrograms",
+    "ios": "configureIos", "hosts": "configureHosts", "wireless": "configureWireless",
+    "programs": "writePrograms",
 }
+# Wi-Fi clients are not a build step: PT keeps neither their live settings across a save nor
+# re-associates them; ptbridge.patch writes them into the saved .pkt (see docs/pt9-api-notes.md).
 # IPv6 host addresses cannot be set through PT's ipc API:
 # they are written into the saved .pkt by ptbridge.patch (pt_lab_patch).
 
@@ -89,6 +93,7 @@ def plan_build(lab: Lab, catalog: Catalog, existing: Existing | None = None) -> 
             for dev, h in lab.hosts.items()
             if h.ip is not None or h.dhcp
         ],
+        "wireless": ap_items(lab),
         "programs": [
             {"device": dev, "project": p.project, "language": p.language, "files": dict(p.files), "run": p.run}
             for dev, p in lab.programs.items()

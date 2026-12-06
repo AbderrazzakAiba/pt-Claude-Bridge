@@ -110,3 +110,25 @@ def test_device_properties_passed_to_runtime():
     items = {s.name: s for s in plan_build(lab, CAT)}["devices"].items
     assert items[0]["properties"] == {"ALLOY": "80"}
     assert "properties" not in items[1]
+
+
+WIFI_CAT = Catalog(models={"PC-PT": 8, "AccessPoint-PT": 7, "SMARTPHONE-PT": 20}, modules={})
+
+
+def test_wireless_step_after_hosts_has_only_aps():
+    lab = load_spec("lab: t\ndevices:\n  - {name: AP, model: AccessPoint-PT}\n  - {name: PH, model: SMARTPHONE-PT}\n"
+                    "  - {name: PC, model: PC-PT}\nhosts:\n  PC: {dhcp: true}\nprograms:\n"
+                    "  PC: {project: P, files: {main.py: 'x'}}\nwireless:\n"
+                    "  access_points: {AP: {ssid: Home, security: wpa2-psk, key: labkey123, channel: 6}}\n"
+                    "  clients: {PH: {ssid: Home, security: wpa2-psk, key: labkey123}}\n")
+    steps = plan_build(lab, WIFI_CAT)
+    names = [s.name for s in steps]
+    assert names.index("hosts") < names.index("wireless") < names.index("programs")
+    step = steps[names.index("wireless")]
+    assert step.items == [{"device": "AP", "ssid": "Home", "auth": 4, "encrypt": 4, "key": "labkey123", "channel": 6}]
+    assert step.js.startswith("return ptb.configureWireless(")
+
+
+def test_no_wireless_step_without_aps():
+    lab = load_spec("lab: t\ndevices:\n  - {name: PH, model: SMARTPHONE-PT}\nwireless:\n  clients: {PH: {ssid: Home}}\n")
+    assert "wireless" not in [s.name for s in plan_build(lab, WIFI_CAT)]
