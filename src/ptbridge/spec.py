@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from ptbridge.catalog import LINK_TYPES
 
@@ -98,7 +98,7 @@ class Host(_Strict):
 
 
 class _WifiBase(_Strict):
-    ssid: str
+    ssid: str = Field(min_length=1, max_length=32)
     security: Security = "open"
     key: str | None = None
 
@@ -110,13 +110,14 @@ class _WifiBase(_Strict):
             raise ValueError(f"key is required for security {self.security}")
         if self.security in ("wpa-psk", "wpa2-psk") and not 8 <= len(self.key) <= 63:
             raise ValueError("WPA/WPA2 key must be 8 to 63 characters")
-        if self.security == "wep" and not (len(self.key) in (10, 26) and all(c in "0123456789abcdefABCDEF" for c in self.key)):
-            raise ValueError("WEP key must be 10 or 26 hex digits")
+        # only the 10-hex (64-bit) WEP key was tested in PT 9.0.1
+        if self.security == "wep" and not (len(self.key) == 10 and all(c in "0123456789abcdefABCDEF" for c in self.key)):
+            raise ValueError("WEP key must be exactly 10 hex digits")
         return self
 
 
 class AccessPoint(_WifiBase):
-    channel: int | None = None
+    channel: int | None = Field(None, ge=1, le=13)
 
 
 class WifiClient(_WifiBase):
@@ -234,8 +235,6 @@ def _cross_check(lab: Lab) -> list[str]:
                 msgs.append(f"hosts.{dev}.ipv6.gateway: '{ref.split(':', 1)[0]}' is not in devices")
     # parsed and checked, but pt_lab_build does not configure these yet: refuse, never skip silently
     later = "is not supported yet (deferred): configure it by hand and list it in manual_steps"
-    if lab.wireless and (lab.wireless.access_points or lab.wireless.clients):
-        msgs.append(f"wireless {later}")
     for name, srv in lab.servers.items():
         if srv.dns:
             msgs.append(f"servers.{name}.dns {later}")

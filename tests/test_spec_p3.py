@@ -60,9 +60,25 @@ def test_key_required_unless_open():
     assert "key" in errors(BASE + "wireless:\n  clients: {LED: {ssid: L, security: wpa-psk}}\n")
 
 
-def test_wireless_refused_until_built():
-    # wireless is parsed (key rules above) but not built yet: refused instead of silently skipped
-    assert "not supported yet" in errors(BASE + "wireless:\n  clients: {LED: {ssid: OTHER}}\n")
+def test_wireless_section_accepted():
+    lab = load_spec(BASE + "wireless:\n  access_points: {AP: {ssid: Home, security: wpa2-psk, key: labkey123, channel: 6}}\n"
+                    "  clients: {LED: {ssid: Home, security: wpa2-psk, key: labkey123}}\n")
+    assert lab.wireless.access_points["AP"].channel == 6 and lab.warnings() == []
+
+
+def test_wep_key_must_be_10_hex():
+    assert "10" in errors(BASE + "wireless:\n  access_points: {AP: {ssid: L, security: wep, key: " + "a" * 26 + "}}\n")
+    load_spec(BASE + "wireless:\n  access_points: {AP: {ssid: L, security: wep, key: '0123456789'}}\n")
+
+
+def test_ssid_length():
+    assert "ssid" in errors(BASE + "wireless:\n  access_points: {AP: {ssid: ''}}\n")
+    assert "ssid" in errors(BASE + "wireless:\n  access_points: {AP: {ssid: " + "s" * 33 + "}}\n")
+
+
+def test_channel_range():
+    for ch in (0, 14):
+        assert "channel" in errors(BASE + f"wireless:\n  access_points: {{AP: {{ssid: L, channel: {ch}}}}}\n")
 
 
 def test_program_needs_main_for_language():
