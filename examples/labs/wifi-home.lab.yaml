@@ -1,0 +1,24 @@
+# Home Wi-Fi: a Home Gateway (WPA2) and a guest access point (open) behind it.
+# Clients take their addresses from the Home Gateway's DHCP server (wireless profile default).
+# Workflow: pt_lab_build -> save (wifi-home.pkt) -> pt_lab_patch -> open the patched file -> pt_lab_check.
+lab: Home Wi-Fi
+mode: new
+
+devices:
+  - {name: HGW, model: DLC100, x: 400, y: 150}
+  - {name: AP1, model: AccessPoint-PT-N, x: 650, y: 150}
+  - {name: Laptop1, model: Laptop-PT, x: 250, y: 350, modules: [{slot: "0", model: PT-LAPTOP-NM-1W}]}
+  - {name: Phone1, model: SMARTPHONE-PT, x: 450, y: 350}
+  - {name: Lamp1, model: Smart LED, x: 700, y: 350, modules: [{slot: "0", model: PT-IOT-NM-1W}]}
+
+links:
+  - {a: "HGW:Ethernet 1", b: "AP1:Port 0"}
+
+wireless:
+  access_points:
+    HGW: {ssid: HomeNet, security: wpa2-psk, key: "change-me-123"}
+    AP1: {ssid: Guest, channel: 6}
+  clients:
+    Laptop1: {ssid: HomeNet, security: wpa2-psk, key: "change-me-123"}
+    Phone1: {ssid: HomeNet, security: wpa2-psk, key: "change-me-123"}
+    Lamp1: {ssid: Guest}

@@ -13,7 +13,8 @@ file patcher.
 | Host CLI | `getCommandLine().enterCommand(cmd)` + poll `getOutput()` until `getPrompt()` (ping is asynchronous) |
 | Host IPv4 | port `setIpSubnetMask`, `setDefaultGateway`, `setDnsServerIp`; device `setDhcpFlag` |
 | Host IPv6 | port `setIpv6Enabled`, `addIpv6Address`, `setIpv6LinkLocal`, `setv6DefaultGateway`, `getMacAddress` |
-| Wi-Fi | `getProcess("WirelessServer")` (AP, Cell-Tower, Central-Office, DLC100) / `"WirelessClient"` (things, MCU, SBC, phones, servers): `setSsid`, `setAuthenType(0–7)`, `setEncryptType`, key `getWpaProcess().setKey()`; association visible via `getCurrentApMac()` |
+| Wi-Fi APs | `getProcess("WirelessServer")` on AccessPoint-PT(-N/-A/-AC), DLC100 (Home Gateway), Cell-Tower, Central-Office: `setSsid`, `setAuthenType`, `setEncryptType`, `setStandardChannel(n)`, key `getWpaProcess().setKey()` (WPA/WPA2) / `getWepProcess().setKey()` (WEP). Security (auth, encrypt), read from APs set by hand: open (0,0), WEP 10-hex (1,1), WPA-PSK (2,4), WPA2-PSK AES (4,4). Settings set by code survive save/reopen |
+| Wi-Fi association | `WirelessClient.getCurrentApMac()` = MAC of the AP radio port (`Port 1` AccessPoint-PT, `Wireless` DLC100), `undefined` when not associated. Computed only when a device is created or a file is opened: stale after any setting change |
 | DNS | `getProcess("DnsServer")`: `setEnable`, `addARecordToNameServerDb(name, ip)` |
 | HTTP | `getProcess("HttpServer")`: `setEnable`, `getPage`, `setPageContents` |
 | DHCP pools | Server-PT `getProcess("DhcpServerMainProcess").getDhcpServerProcessByPortName("FastEthernet0")`; Central-Office/DLC100 `getProcess("DhcpServer")`; `addNewPool` argument shape still unknown |
@@ -29,6 +30,7 @@ file patcher.
 | IoT server accounts | `<IOE_USER_MANAGER><USERS><USER><NAME/><PASSWORD/><DEVICES><IOE_DEVICE><NAME/><SERIAL/><ALIAS/><TYPE/></IOE_DEVICE>…</DEVICES></USER></USERS></IOE_USER_MANAGER>` | LAST_completed.pkt |
 | IoT service on a server | `<REGISTRATION_SEVER>true</REGISTRATION_SEVER>` (sic) | LAST_completed.pkt |
 | Cloud-PT | `<MODEM_CONNECTION_TYPES>`, `<MODEM_CONNECTIONS><CONNECTION><PORT1>Coaxial7</PORT1><PORT2>Ethernet6</PORT2></CONNECTION></MODEM_CONNECTIONS>`, `<CONNECTIONS/>` (Ethernet pass-through format: to confirm) | LAST_completed.pkt |
+| Wi-Fi clients | `<WIRELESS_CLIENT>`: `<WIRELESS_COMMON>` SSID/ENCRYPT_TYPE/AUTHEN_TYPE + `<WEP_PROCESS><KEY>` (also WPA keys), and SSID/AUTHEN_TYPE/ENCRYPT_TYPE/WEP_KEY in every `<WIRELESS_PROFILE>` (PROFILES and CURRENT_PROFILE). Client setters change the live object only: PT neither re-associates nor saves them (CURRENT_PROFILE wins on load); `addProfile`/`setCurrentProfile` reject every argument tried. Patched clients associate on open (open + WPA2 proven, wrong key refused). Wireless port = port `<TYPE>eHostWireless*`; NICs: laptop `PT-LAPTOP-NM-1W`, things `PT-IOT-NM-1W` (slot 0) | wifi-probe.pkt (2026-12-06) |
 | custom I/O links | `<LINKS><LINK><TYPE>eCustomIOLink</TYPE><CABLE><FROM>save-ref-id:…</FROM><PORT>D2</PORT><TO>save-ref-id:…</TO><PORT>D0</PORT>…</CABLE></LINK>`; `createLink(…, 8114)` returns false for these connectors | TP2_IoT_Edge_Cloud.pkt |
 
 Link `<TYPE>` values seen: `eStraightThrough`, `eCrossOver`, `eCopper`, `eCoaxial`, `eCustomIOLink`.

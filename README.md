@@ -34,6 +34,8 @@ The window is yellow ("Waiting for the bridge") until Claude calls a tool, then 
 |---|---|
 | `pt_lab_validate` | Check a `lab.yaml` (path or YAML text); models checked against PT's own catalog |
 | `pt_lab_build` | Build a `lab.yaml` into PT; per-step / per-item report; long builds continue in the background |
+| `pt_lab_patch` | Write what PT's API cannot set (IPv6 hosts, IoT, clouds, Wi-Fi clients) into a copy of the saved `.pkt` |
+| `pt_lab_check` | After opening the patched file: Wi-Fi clients not associated with an AP of their SSID |
 | `pt_lab_status` / `pt_lab_cancel` | Follow or stop a background build |
 | `pt_cli` | Run IOS commands (routers/switches/ASA) or Command Prompt commands (PCs: ipconfig, ping) and get the output |
 | `pt_remove` | Remove a device, or the cable on `device:port` |
@@ -64,6 +66,15 @@ PT 9 quirks handled: IOS errors come back as status codes (1 ambiguous, 2 invali
 
 The `ptb` JavaScript runtime (`src/ptbridge/runtime/ptb.js`) is installed into PT by the server,
 so runtime changes never need a `.pts` rebuild.
+
+## Wi-Fi
+
+`wireless.access_points` (AccessPoint-PT*, Home Gateway DLC100) are set during the build;
+`wireless.clients` (laptops with `PT-LAPTOP-NM-1W`, smartphones, things with `PT-IOT-NM-1W`) are
+written by `pt_lab_patch`, because PT keeps neither client settings set by code nor re-associates
+them. Workflow: `pt_lab_build` → save → `pt_lab_patch` → open the `.patched.pkt` → `pt_lab_check`.
+Security: `open`, `wep` (10 hex digits), `wpa-psk`, `wpa2-psk` (8–63 characters). Not covered:
+128-bit WEP, WPA/WPA2 Enterprise. Example: `examples/labs/wifi-home.lab.yaml`.
 
 ## Known limits
 

@@ -413,9 +413,19 @@ ptb.hostCmdStart = function (name, command) {
     return { offset: offset };
 };
 
+// Some hosts (smartphones) page long output with " --More-- " and print the prompt only after a key:
+// answer each new pager mark with a space (enterChar(32, 0), found live in PT 9.0.1).
+var pagerAnswered = {};
 ptb.hostCmdRead = function (name, offset) {
     var cl = device(name).getCommandLine();
-    var text = cl.getOutput().slice(offset);
+    var text = String(cl.getOutput()).slice(offset);
+    var marks = text.split("--More--").length - 1, key = name + "@" + offset;
+    if (marks > (pagerAnswered[key] || 0)) {
+        pagerAnswered[key] = marks;
+        cl.enterChar(32, 0);
+        text = String(cl.getOutput()).slice(offset);
+    }
+    text = text.replace(/ ?--More-- ?\n?/g, "");
     var prompt = String(cl.getPrompt() || "").replace(/\s+$/, "");
     var trimmed = text.replace(/\s+$/, "");
     var firstBreak = trimmed.indexOf("\n");
@@ -508,5 +518,5 @@ ptb.wirelessStatus = function (names) {
     return { aps: aps, clients: clients };
 };
 
-ptb.version = "0.4.0";
+ptb.version = "0.4.1";
 return ptb.version;

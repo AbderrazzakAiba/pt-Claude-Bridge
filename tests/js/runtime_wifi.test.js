@@ -60,6 +60,18 @@ function load(pt) {
     check("wirelessStatus reports ap macs", s.aps.length === 1 && s.aps[0].device === "AP" && s.aps[0].macs.indexOf("0060.47AD.2A8C") >= 0, s);
     check("wirelessStatus client ap_mac", s.clients.length === 2 && s.clients[0].ap_mac === "0060.47AD.2A8C" && s.clients[1].ap_mac === null, s);
 }
+{
+    // live PT 9: a smartphone's ipconfig pauses at " --More-- " and prints the prompt only after a key
+    let out = "ipconfig\n\nWireless0 ...\n --More-- \nBluetooth ...\n"; const keys = [];
+    const cl = { getOutput() { return out; }, getPrompt() { return "C:\\>"; }, enterCommand() {},
+        enterChar(c, m) { keys.push(c); out += "\nC:\\>"; } };
+    const ipc = { network() { return { getDevice() { return { getCommandLine() { return cl; } }; } }; } };
+    const ptb = load({ ipc });
+    const r1 = ptb.hostCmdRead("PH", 0);
+    check("pager answered and the command ends", r1.done && keys.length === 1 && keys[0] === 32 && !/--More--/.test(r1.text), { r1, keys });
+    const r2 = ptb.hostCmdRead("PH", 0);
+    check("pager answered once", r2.done && keys.length === 1, { r2, keys });
+}
 
 if (failures) { process.exit(1); }
 console.log("PASS");
