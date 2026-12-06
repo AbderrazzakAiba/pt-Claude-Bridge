@@ -9,6 +9,7 @@ from ipaddress import IPv6Address
 
 from ptbridge.ipv6 import eui64_address, eui64_interface_id
 from ptbridge.spec import Lab
+from ptbridge.wifi import SECURITY, patch_client
 
 
 class PatchError(ValueError):
@@ -179,6 +180,13 @@ def apply_patches(xml: str, lab: Lab, macs: dict[str, str],
             raise PatchError(f"iot: {name} registers on {reg.server}, which has no address in hosts")
         edit(name, lambda b: _iot_client(b, addr, reg.user, reg.password))
         changes.append(f"{name}: registered on {reg.server} ({addr})")
+
+    if lab.wireless:
+        for name, client in lab.wireless.clients.items():
+            auth, encrypt = SECURITY[client.security]
+            key = client.key if client.security != "open" else None
+            edit(name, lambda b: patch_client(b, client.ssid, auth, encrypt, key))
+            changes.append(f"{name}: Wi-Fi '{client.ssid}' ({client.security})")
 
     for name, cloud in lab.clouds.items():
         for a, b in cloud.connections:
