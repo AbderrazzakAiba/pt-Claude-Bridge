@@ -85,3 +85,55 @@ def test_changes_never_show_keys():
 def test_apply_patches_needs_no_macs_for_wifi():
     xml, _ = apply_patches(FIXTURE, load_spec(WIFI_LAB), {})
     assert apply_patches(xml, load_spec(WIFI_LAB), {})[0] == xml
+
+
+from ptbridge.wifi import check_associations  # noqa: E402
+
+CHECK_LAB = load_spec("""
+lab: t
+devices:
+  - {name: AP, model: AccessPoint-PT}
+  - {name: HGW, model: DLC100}
+  - {name: PH, model: SMARTPHONE-PT}
+  - {name: LAP, model: Laptop-PT}
+  - {name: LAMP, model: Smart LED}
+wireless:
+  access_points: {AP: {ssid: Guest}, HGW: {ssid: Home, security: wpa2-psk, key: labkey123}}
+  clients:
+    PH: {ssid: Home, security: wpa2-psk, key: labkey123}
+    LAP: {ssid: Home, security: wpa2-psk, key: labkey123}
+    LAMP: {ssid: Guest}
+""")
+APS = [{"device": "AP", "ssid": "Guest", "macs": ["0004.9ADE.9747", "0060.47AD.2A8C"]},
+       {"device": "HGW", "ssid": "Home", "macs": ["0001.C794.2D06"]}]
+
+
+def status(ph="0001.C794.2D06", lap="0001.C794.2D06", lamp="0060.47AD.2A8C"):
+    return {"aps": APS, "clients": [{"device": "PH", "ssid": "Home", "ap_mac": ph},
+                                    {"device": "LAP", "ssid": "Home", "ap_mac": lap},
+                                    {"device": "LAMP", "ssid": "Guest", "ap_mac": lamp}]}
+
+
+def test_check_all_associated():
+    assert check_associations(CHECK_LAB, status()) == []
+
+
+def test_check_not_associated():
+    assert check_associations(CHECK_LAB, status(lap=None)) == [{"device": "LAP", "problem": "not associated"}]
+
+
+def test_check_wrong_ap():
+    assert check_associations(CHECK_LAB, status(lamp="0001.C794.2D06")) == [
+        {"device": "LAMP", "problem": "associated with HGW (SSID 'Home'), expected SSID 'Guest'"}]
+
+
+def test_check_ssid_without_ap():
+    lab = load_spec("lab: t\ndevices:\n  - {name: PH, model: SMARTPHONE-PT}\n"
+                    "wireless:\n  clients: {PH: {ssid: Nowhere}}\n")
+    st = {"aps": [], "clients": [{"device": "PH", "ssid": "Nowhere", "ap_mac": None}]}
+    assert check_associations(lab, st) == [{"device": "PH", "problem": "no access point with SSID 'Nowhere'"}]
+
+
+def test_check_client_missing_in_pt():
+    st = status(); st["clients"] = st["clients"][:2]
+    assert check_associations(CHECK_LAB, st) == [{"device": "LAMP", "problem": "not a Wi-Fi client in Packet Tracer"}]

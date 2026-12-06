@@ -67,3 +67,29 @@ def patch_client(block: str, ssid: str, auth: int, encrypt: int, key: str | None
 
     rest = _PROFILE.sub(profile, part[c1:])
     return block[:start] + part[:c0] + common + rest + block[end:]
+
+
+def check_associations(lab, status: dict) -> list[dict]:
+    """Clients of `lab.wireless` that are not associated with an access point of their SSID.
+    `status` is ptb.wirelessStatus(...) output: {aps: [{device, ssid, macs}], clients: [{device, ssid, ap_mac}]}."""
+    if not lab.wireless:
+        return []
+    by_mac = {m.upper(): ap for ap in status.get("aps", []) for m in ap.get("macs", [])}
+    ssids = {ap.ssid for ap in lab.wireless.access_points.values()} | {ap["ssid"] for ap in status.get("aps", [])}
+    live = {c["device"]: c for c in status.get("clients", [])}
+    problems = []
+    for dev, client in lab.wireless.clients.items():
+        c = live.get(dev)
+        if c is None:
+            problem = "not a Wi-Fi client in Packet Tracer"
+        elif client.ssid not in ssids:
+            problem = f"no access point with SSID '{client.ssid}'"
+        elif not c.get("ap_mac"):
+            problem = "not associated"
+        else:
+            ap = by_mac.get(c["ap_mac"].upper())
+            if ap is None or ap["ssid"] == client.ssid:
+                continue
+            problem = f"associated with {ap['device']} (SSID '{ap['ssid']}'), expected SSID '{client.ssid}'"
+        problems.append({"device": dev, "problem": problem})
+    return problems

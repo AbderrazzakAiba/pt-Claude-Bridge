@@ -385,3 +385,15 @@ def test_validate_reports_manual_steps(monkeypatch):
     monkeypatch.setattr(server, "_connected", lambda: False)
     out = server.pt_lab_validate("lab: t\ndevices:\n  - {name: PC, model: PC-PT}\nmanual_steps: [open the browser]\n")
     assert out["ok"] and out["manual_steps"] == ["open the browser"]
+
+
+def test_check_result_carries_hint(fake_client):
+    fake_client.results["ptb.wirelessStatus"] = {"ok": True, "value": {
+        "aps": [{"device": "AP", "ssid": "Home", "macs": ["0060.47AD.2A8C"]}],
+        "clients": [{"device": "PH", "ssid": "Home", "ap_mac": None}]}}
+    lab = ("lab: t\ndevices:\n  - {name: AP, model: AccessPoint-PT}\n  - {name: PH, model: SMARTPHONE-PT}\n"
+           "wireless:\n  access_points: {AP: {ssid: Home}}\n  clients: {PH: {ssid: Home}}\n")
+    r = server.pt_lab_check(lab)
+    assert r["unassociated_clients"] == [{"device": "PH", "problem": "not associated"}] and r["checked"] == 1
+    assert "patched file" in r["note"]
+    assert any('ptb.wirelessStatus(["AP", "PH"])' in c for c in fake_client.codes)

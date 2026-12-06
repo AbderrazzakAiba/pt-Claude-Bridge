@@ -297,6 +297,7 @@ def pt_cli(device: str, commands: list[str], mode: str = "enable", timeout: floa
 from pathlib import Path  # noqa: E402
 
 from ptbridge.patch import PatchError, apply_patches  # noqa: E402
+from ptbridge.wifi import check_associations  # noqa: E402
 from ptbridge.ptfile import PtFileError, decrypt_pkt, encrypt_pkt  # noqa: E402
 
 _SKIP_PORTS = ("Bluetooth", "Vlan", "Virtual")
@@ -362,6 +363,24 @@ def pt_lab_patch(spec: str, pkt_path: str) -> dict:
     os.replace(tmp, out)
     return {"patched_path": str(out), "changes": changes,
             "next": f"In Packet Tracer: File > Open > {out}, then run the checks."}
+
+
+@mcp.tool()
+def pt_lab_check(spec: str) -> dict:
+    """Check a built lab live: Wi-Fi clients of `spec` that are not associated with an access point
+    of their SSID. PT associates Wi-Fi clients only when it opens a file, so run this after
+    opening the patched file (pt_lab_patch)."""
+    try:
+        lab = load_spec(spec)
+    except SpecError as e:
+        raise ToolError("lab spec errors:\n" + "\n".join(e.messages)) from e
+    names = list(lab.wireless.access_points) + list(lab.wireless.clients) if lab.wireless else []
+    problems: list[dict] = []
+    if names:
+        _ensure_runtime()
+        problems = check_associations(lab, _run(f"return ptb.wirelessStatus({json.dumps(names)});", 30))
+    return {"unassociated_clients": problems, "checked": len(lab.wireless.clients) if lab.wireless else 0,
+            "note": "Valid after opening the patched file: PT associates Wi-Fi clients when it loads a file."}
 
 
 @mcp.tool()
