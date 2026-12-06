@@ -82,6 +82,9 @@ def check_associations(lab, status: dict) -> list[dict]:
         c = live.get(dev)
         if c is None:
             problem = "not a Wi-Fi client in Packet Tracer"
+        elif c.get("ssid") != client.ssid:
+            problem = (f"Packet Tracer has SSID '{c.get('ssid')}' for this client, expected '{client.ssid}': "
+                       "patch the saved file and open it")
         elif client.ssid not in ssids:
             problem = f"no access point with SSID '{client.ssid}'"
         elif not c.get("ap_mac"):

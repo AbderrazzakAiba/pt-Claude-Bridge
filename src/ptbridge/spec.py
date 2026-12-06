@@ -105,6 +105,8 @@ class _WifiBase(_Strict):
     @model_validator(mode="after")
     def _key_rules(self):
         if self.security == "open":
+            if self.key:
+                raise ValueError("key is set but security is open: add security (wpa2-psk, wpa-psk or wep)")
             return self
         if not self.key:
             raise ValueError(f"key is required for security {self.security}")

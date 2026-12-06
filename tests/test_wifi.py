@@ -137,3 +137,12 @@ def test_check_ssid_without_ap():
 def test_check_client_missing_in_pt():
     st = status(); st["clients"] = st["clients"][:2]
     assert check_associations(CHECK_LAB, st) == [{"device": "LAMP", "problem": "not a Wi-Fi client in Packet Tracer"}]
+
+
+def test_check_stale_live_ssid_is_reported():
+    # PT re-associates only on file open: a client whose live SSID differs from the spec is stale
+    st = status()
+    st["clients"][0]["ssid"] = "OldNet"
+    assert check_associations(CHECK_LAB, st) == [
+        {"device": "PH", "problem": "Packet Tracer has SSID 'OldNet' for this client, expected 'Home': "
+                                    "patch the saved file and open it"}]

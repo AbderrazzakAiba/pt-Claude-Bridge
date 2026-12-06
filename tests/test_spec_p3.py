@@ -141,3 +141,7 @@ def test_program_file_reference_needs_a_lab_file():
 def test_dns_http_refused_until_built():
     msg = errors(BASE + "servers:\n  SRV: {dns: [{name: a.lab, ip: 10.0.0.5}], http: true}\n")
     assert "servers.SRV.dns" in msg and "servers.SRV.http" in msg and "not supported yet" in msg
+
+
+def test_key_with_open_security_refused():
+    assert "security" in errors(BASE + "wireless:\n  access_points: {AP: {ssid: L, key: labkey123}}\n")

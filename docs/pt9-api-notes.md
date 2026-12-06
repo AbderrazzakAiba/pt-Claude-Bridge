@@ -14,7 +14,7 @@ file patcher.
 | Host IPv4 | port `setIpSubnetMask`, `setDefaultGateway`, `setDnsServerIp`; device `setDhcpFlag` |
 | Host IPv6 | port `setIpv6Enabled`, `addIpv6Address`, `setIpv6LinkLocal`, `setv6DefaultGateway`, `getMacAddress` |
 | Wi-Fi APs | `getProcess("WirelessServer")` on AccessPoint-PT(-N/-A/-AC), DLC100 (Home Gateway), Cell-Tower, Central-Office: `setSsid`, `setAuthenType`, `setEncryptType`, `setStandardChannel(n)`, key `getWpaProcess().setKey()` (WPA/WPA2) / `getWepProcess().setKey()` (WEP). Security (auth, encrypt), read from APs set by hand: open (0,0), WEP 10-hex (1,1), WPA-PSK (2,4), WPA2-PSK AES (4,4). Settings set by code survive save/reopen |
-| Wi-Fi association | `WirelessClient.getCurrentApMac()` = MAC of the AP radio port (`Port 1` AccessPoint-PT, `Wireless` DLC100), `undefined` when not associated. Computed only when a device is created or a file is opened: stale after any setting change |
+| Wi-Fi association | `WirelessClient.getCurrentApMac()` = MAC of the AP radio port (`Port 1` AccessPoint-PT, `Wireless` DLC100), same dotted format as port `getMacAddress()` (e.g. `00E0.F9D0.CCA2`, proven live), `undefined` when not associated. Computed only when a device is created or a file is opened: stale after any setting change |
 | DNS | `getProcess("DnsServer")`: `setEnable`, `addARecordToNameServerDb(name, ip)` |
 | HTTP | `getProcess("HttpServer")`: `setEnable`, `getPage`, `setPageContents` |
 | DHCP pools | Server-PT `getProcess("DhcpServerMainProcess").getDhcpServerProcessByPortName("FastEthernet0")`; Central-Office/DLC100 `getProcess("DhcpServer")`; `addNewPool` argument shape still unknown |
