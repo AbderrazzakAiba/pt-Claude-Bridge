@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "ptbridge"
 version = "0.1.0"
 description = "MCP server that lets Claude build and inspect Cisco Packet Tracer 9 labs"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.3,<3", "pyyaml>=6"]
 
